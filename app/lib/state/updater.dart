@@ -8,7 +8,7 @@ import 'update_platform.dart';
 
 /// Repositório e endpoints do auto-update. Cada versão publicada no GitHub
 /// Releases com uma tag maior que a versão atual dispara a atualização.
-const String kUpdateRepo = 'fraudar/resong';
+const String kUpdateRepo = 'bugaram/resong';
 const String _latestReleaseApi =
     'https://api.github.com/repos/$kUpdateRepo/releases/latest';
 const String _releasePageUrl =

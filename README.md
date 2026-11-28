@@ -54,7 +54,7 @@ O serviço interno roda em loopback (`127.0.0.1`) dentro do próprio aplicativo.
 
 ### Atualização automática
 
-- Ao abrir, o app consulta o último GitHub Release de `fraudar/resong`.
+- Ao abrir, o app consulta o último GitHub Release de `bugaram/resong`.
 - Se houver tag mais nova, baixa `.apk`, `.exe` ou `.deb` conforme a plataforma, mostra progresso e abre o instalador.
 - No iOS, macOS e Web, abre a página do release.
 - Também há **Configurações → Atualizações → Verificar atualizações**.
@@ -107,7 +107,7 @@ flutter run -d chrome
 | Audius | Configurações → Fontes | Ativado |
 | Addons BitChord | Configurações → Fontes → Protocolo BitChord | Lista vazia |
 | Tema e paleta | Configurações → Aparência | Segue a capa atual |
-| Atualizações | Configurações → Atualizações | GitHub Release de `fraudar/resong` |
+| Atualizações | Configurações → Atualizações | GitHub Release de `bugaram/resong` |
 
 Nenhuma chave é necessária para usar as fontes nativas. Credenciais do Spotify ficam no armazenamento local do app e nunca são versionadas.
 
@@ -318,4 +318,4 @@ Distribuído sob a licença [MIT](LICENSE).
 resong é independente e não possui afiliação com YouTube, SoundCloud, Spotify ou Audius.
 
 ---
-<sub>readkit.project/v1 · MIT · fraudar · <a href="https://github.com/fraudar/resong">repo</a></sub>
+<sub>readkit.project/v1 · MIT · bugaram · <a href="https://github.com/bugaram/resong">repo</a></sub>
