@@ -2,7 +2,7 @@
 ; Para compilar: iscc app\windows\installer\resong.iss
 
 #define MyAppName "resong"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "0.2.2"
 #define MyAppPublisher "resong"
 #define MyAppExeName "resong.exe"
 

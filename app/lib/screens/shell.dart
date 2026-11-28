@@ -346,9 +346,15 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final palette = ref.watch(currentPaletteProvider);
     final playlists = ref.watch(playlistsProvider);
     final playlistCovers = ref.watch(playlistCoversProvider);
-    final sidebarBg = colors.isDark ? const Color(0xFF0A0B0D) : const Color(0xFFF4F5F8);
+    // A casca acompanha a capa: sem fundo fixo, o "pretão" some no desktop.
+    final sidebarBg = Color.lerp(
+      palette.backdropFor(colors.isDark),
+      colors.bgElevated,
+      colors.isDark ? 0.30 : 0.45,
+    )!;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
@@ -746,14 +752,33 @@ class _DesktopTopUtilityRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
+    final palette = ref.watch(currentPaletteProvider);
     final identity = ref.watch(profileIdentityProvider);
     final avatarBytes = identity.avatarBytes;
     final initial = identity.name.trim().isEmpty
         ? 'O'
         : identity.name.trim().characters.first.toUpperCase();
+    final tintStart = Color.lerp(
+      palette.backdropFor(colors.isDark),
+      colors.bg,
+      colors.isDark ? 0.40 : 0.28,
+    )!;
+    final tintEnd = Color.lerp(tintStart, colors.bg, 0.55)!;
 
-    return SizedBox(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
       height: 46,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [tintStart, tintEnd],
+        ),
+        border: Border(
+          bottom: BorderSide(color: colors.stroke.withValues(alpha: 0.65), width: 1),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Row(
@@ -831,14 +856,27 @@ class _DesktopNowPlayingBar extends ConsumerWidget {
     ref.watch(playerModeProvider);
     final isFav = ref.watch(favoritesProvider.select((favs) => favs.any((t) => t.id == track.id)));
     final fxActive = ref.watch(audioFxProvider.select((f) => f.hasActiveEffects));
-    final barBg = colors.isDark ? const Color(0xFF0A0B0E) : const Color(0xFFF6F7FA);
+    final barBg = Color.lerp(
+      palette.secondaryFor(colors.isDark),
+      colors.bgElevated,
+      colors.isDark ? 0.34 : 0.52,
+    )!;
+    final barTint = Color.lerp(palette.backdropFor(colors.isDark), barBg, 0.38)!;
 
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
       height: 66,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: barBg,
-        border: Border(top: BorderSide(color: colors.stroke, width: 1)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [barTint, barBg],
+        ),
+        border: Border(
+          top: BorderSide(color: colors.stroke.withValues(alpha: 0.70), width: 1),
+        ),
       ),
       child: Row(
         children: [

@@ -37,6 +37,7 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
   late ArtworkPalette _toPalette;
   late final AnimationController _transitionCtrl;
   late final AnimationController _ambientCtrl;
+  late bool _ambientAnimating;
 
   @override
   void initState() {
@@ -52,7 +53,8 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
       vsync: this,
       duration: const Duration(seconds: 11),
     );
-    if (widget.animateAmbient) {
+    _ambientAnimating = widget.animateAmbient && widget.isPlaying;
+    if (_ambientAnimating) {
       _ambientCtrl.repeat();
     }
   }
@@ -66,8 +68,10 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
       _toPalette = widget.palette;
       _transitionCtrl.forward(from: 0.0);
     }
-    if (widget.animateAmbient != oldWidget.animateAmbient) {
-      if (widget.animateAmbient) {
+    final shouldAnimate = widget.animateAmbient && widget.isPlaying;
+    if (shouldAnimate != _ambientAnimating) {
+      _ambientAnimating = shouldAnimate;
+      if (shouldAnimate) {
         _ambientCtrl.repeat();
       } else {
         _ambientCtrl.stop();
@@ -103,7 +107,7 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
                 isPlaying: widget.isPlaying,
               ),
               isComplex: true,
-              willChange: widget.animateAmbient || _transitionCtrl.isAnimating,
+              willChange: _ambientCtrl.isAnimating || _transitionCtrl.isAnimating,
             ),
           ),
         ),

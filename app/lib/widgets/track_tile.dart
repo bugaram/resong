@@ -151,7 +151,9 @@ class TrackTile extends ConsumerWidget {
                         const SizedBox(width: 6),
                         const _ExplicitBadge(),
                       ],
-                      if (track.source == 'spotify' || track.source == 'audius' || track.source == 'archive') ...[
+                      if (track.source == 'spotify' ||
+                          track.source == 'audius' ||
+                          track.source == 'itunes') ...[
                         const SizedBox(width: 6),
                         _SourceBadge(source: track.source),
                       ],
@@ -263,7 +265,7 @@ class _SourceBadge extends StatelessWidget {
     final label = switch (source) {
       'spotify' => 'Spotify',
       'audius' => 'Audius',
-      'archive' => 'Archive',
+      'itunes' => 'Apple Music',
       _ => source,
     };
     return Container(

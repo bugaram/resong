@@ -203,6 +203,7 @@ class ResongHandler extends BaseAudioHandler {
     }
     _currentTrackController.add(track);
     mediaItem.add(_mediaItemFor(track, _activeIndex));
+    _publishQueue();
     if (notifyChange || changed) {
       onTrackChanged?.call(track);
     }
@@ -362,6 +363,18 @@ class ResongHandler extends BaseAudioHandler {
         duration: track.durationMs == null ? null : Duration(milliseconds: track.durationMs!),
         extras: {'index': index, 'track': jsonEncode(track.toJson())},
       );
+
+  /// Mantém a fila do audio_service sincronizada com a fila visível do app.
+  /// Sem isso, Android mostra apenas metadados parciais na notificação/lockscreen.
+  void _publishQueue() {
+    if (tracks.isEmpty) {
+      queue.add(const []);
+      return;
+    }
+    queue.add(List.unmodifiable([
+      for (var i = 0; i < tracks.length; i++) _mediaItemFor(tracks[i], i),
+    ]));
+  }
 
   bool _isLoadedSourceValidFor(Track target, {int? expectedGen}) {
     if (_loadedSourceTrackId != target.id) return false;
@@ -584,6 +597,7 @@ class ResongHandler extends BaseAudioHandler {
       _activeIndex = 0;
       _tracksController.add(const []);
       _currentTrackController.add(null);
+      _publishQueue();
       await stop();
       return;
     }
@@ -877,6 +891,7 @@ class ResongHandler extends BaseAudioHandler {
         _shuffleOrder.add(i);
       }
       _tracksController.add(List.unmodifiable(tracks));
+      _publishQueue();
       return true;
     } catch (_) {
       return false;

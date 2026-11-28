@@ -184,8 +184,8 @@ void main() {
     expect(find.text('Spotify'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Audius'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Audius'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Internet Archive'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Internet Archive'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Apple Music (iTunes)'), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Apple Music (iTunes)'), findsOneWidget);
 
     await tester.scrollUntilVisible(find.text('Pasta de downloads'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Pasta de downloads'), findsOneWidget);
@@ -1443,7 +1443,7 @@ void main() {
                   showFavorite: false,
                 ),
                 const TrackTile(
-                  track: Track(id: 'ia:abc', source: 'archive', title: 'Faixa Archive', artists: ['Podington Bear']),
+                  track: Track(id: 'it:abc', source: 'itunes', title: 'Faixa Apple Music', artists: ['Queen']),
                   showFavorite: false,
                 ),
               ],
@@ -1456,7 +1456,7 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
     expect(find.text('Spotify'), findsOneWidget);
     expect(find.text('Audius'), findsOneWidget);
-    expect(find.text('Archive'), findsOneWidget);
+    expect(find.text('Apple Music'), findsOneWidget);
 
     await tester.runAsync(() => coverCtrl.removeCover('pl-local-test'));
     expect(container.read(playlistCoversProvider).containsKey('pl-local-test'), isFalse);

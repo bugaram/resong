@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Tag da release para buildar/anexar (ex: v0.2.1)'
+        description: 'Tag da release para buildar/anexar (ex: v0.2.2)'
         required: true
-        default: 'v0.2.1'
+        default: 'v0.2.2'
   push:
     tags:
       - "v*"

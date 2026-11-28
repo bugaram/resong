@@ -621,9 +621,11 @@ class _SourcesSection extends ConsumerWidget {
                 secondary: Icon(SolarIconsLinear.musicNote, color: colors.textPrimary, size: 18),
                 title: Text(native.label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: colors.textPrimary)),
                 subtitle: Text(
-                  native.id == 'audius'
-                      ? 'Streaming gratuito • sem autenticação'
-                      : 'Catálogo aberto • áudio MP3 direto',
+                  switch (native.id) {
+                    'audius' => 'Streaming gratuito • sem autenticação',
+                    'itunes' => 'Prévia de 30s • sem chave de API',
+                    _ => 'Catálogo aberto • sem autenticação',
+                  },
                   style: TextStyle(fontSize: 11.5, color: colors.textSecondary),
                 ),
                 onChanged: (v) async {

@@ -1,6 +1,6 @@
 name: Build Android (.apk) e release
 
-# Publica o APK automaticamente quando uma tag v* é enviada (ex.: v0.2.1).
+# Publica o APK automaticamente quando uma tag v* é enviada (ex.: v0.2.2).
 on:
   workflow_dispatch:
   push:

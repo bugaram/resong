@@ -1,8 +1,8 @@
 // language: Dart, file: lib/engine/stream_resolver.dart, target: mobile + desktop, runtime: resong engine
 import 'addon_client.dart';
-import 'archive_client.dart';
 import 'audius_client.dart';
 import 'engine_utils.dart';
+import 'itunes_client.dart';
 import 'local_store.dart';
 import 'soundcloud_client.dart';
 import 'spotify_client.dart';
@@ -35,7 +35,7 @@ class StreamResolver {
     if (id.startsWith('sc:')) return (source: 'sc', rest: id.substring(3));
     if (id.startsWith('sp:')) return (source: 'sp', rest: id.substring(3));
     if (id.startsWith('au:')) return (source: 'au', rest: id.substring(3));
-    if (id.startsWith('ia:')) return (source: 'ia', rest: id.substring(3));
+    if (id.startsWith('it:')) return (source: 'it', rest: id.substring(3));
     throw ResolveException('ID de faixa desconhecido: $id', status: 400);
   }
 
@@ -112,10 +112,10 @@ class StreamResolver {
       throw ResolveException('Stream do Audius indisponível');
     }
 
-    if (parsed.source == 'ia') {
-      final ia = await ArchiveClient.instance.resolveStream(parsed.rest);
-      if (ia != null) return ia;
-      throw ResolveException('Áudio do Internet Archive indisponível');
+    if (parsed.source == 'it') {
+      final it = await ITunesClient.instance.resolveStream(parsed.rest);
+      if (it != null) return it;
+      throw ResolveException('Preview da Apple Music indisponível');
     }
 
     if (parsed.source == 'sc') {
@@ -158,6 +158,10 @@ class StreamResolver {
       if (cachedMatch.startsWith('au:')) {
         final au = await AudiusClient.instance.resolveStream(cachedMatch.substring(3));
         if (au != null) return au;
+      }
+      if (cachedMatch.startsWith('it:')) {
+        final it = await ITunesClient.instance.resolveStream(cachedMatch.substring(3));
+        if (it != null) return it;
       }
     }
 
@@ -203,6 +207,10 @@ class StreamResolver {
       if (mId.startsWith('sc:')) {
         final sc = await SoundCloudClient.instance.resolveStream(mId.substring(3), progressiveOnly: progressive);
         if (sc != null) return sc;
+      }
+      if (mId.startsWith('it:')) {
+        final it = await ITunesClient.instance.resolveStream(mId.substring(3));
+        if (it != null) return it;
       }
     }
 

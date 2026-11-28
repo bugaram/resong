@@ -3,6 +3,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio_media_kit/just_audio_media_kit.dart';
 
@@ -35,6 +36,14 @@ Future<void> main() async {
 
   await ensureLocalEngineStarted();
 
+  // Android 13+ exige permissão runtime para qualquer notificação de mídia.
+  if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await const MethodChannel('resong/permissions')
+          .invokeMethod<bool>('requestPostNotifications');
+    } catch (_) {}
+  }
+
   if (kIsWeb ||
       defaultTargetPlatform == TargetPlatform.android ||
       defaultTargetPlatform == TargetPlatform.iOS ||
@@ -45,9 +54,10 @@ Future<void> main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'dev.resong.resong.audio',
         androidNotificationChannelName: 'resong',
-        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationChannelDescription: 'Controles de reprodução e faixa atual',
+        androidNotificationIcon: 'drawable/ic_stat_music',
         androidShowNotificationBadge: true,
-        androidStopForegroundOnPause: true,
+        androidStopForegroundOnPause: false,
       ),
     );
   } else {
