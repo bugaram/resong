@@ -184,8 +184,7 @@ void main() {
     expect(find.text('Spotify'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Audius'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Audius'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Apple Music (iTunes)'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Apple Music (iTunes)'), findsOneWidget);
+    expect(find.text('Apple Music (iTunes)'), findsNothing);
 
     await tester.scrollUntilVisible(find.text('Pasta de downloads'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Pasta de downloads'), findsOneWidget);
@@ -523,6 +522,21 @@ void main() {
     expect(snap.sources.first.allowDownloads, isFalse);
     expect(snap.sources.first.qualityOptions, ['FLAC', 'HIGH']);
     expect(snap.nativeSources.first.id, 'ytmusic');
+  });
+
+  test('SourcesSnapshot padrão não inclui Apple Music/iTunes', () {
+    const snap = SourcesSnapshot();
+    final ids = snap.nativeSources.map((e) => e.id).toList();
+    expect(ids, contains('ytmusic'));
+    expect(ids, contains('soundcloud'));
+    expect(ids, contains('audius'));
+    expect(ids, isNot(contains('itunes')));
+    final legacy = SourcesSnapshot.fromJson({
+      'native_sources': [
+        {'id': 'itunes', 'label': 'Apple Music (iTunes)'},
+      ],
+    });
+    expect(legacy.nativeSources.single.toggleable, isFalse);
   });
 
   test('SonoraFlightRegistry aplica janela 300ms, limiar >0.5px e pouso spring <0.01px', () {
@@ -1442,10 +1456,6 @@ void main() {
                   track: Track(id: 'au:123', source: 'audius', title: 'Faixa Audius', artists: ['Creator']),
                   showFavorite: false,
                 ),
-                const TrackTile(
-                  track: Track(id: 'it:abc', source: 'itunes', title: 'Faixa Apple Music', artists: ['Queen']),
-                  showFavorite: false,
-                ),
               ],
             ),
           ),
@@ -1456,7 +1466,7 @@ void main() {
     expect(find.byType(Image), findsOneWidget);
     expect(find.text('Spotify'), findsOneWidget);
     expect(find.text('Audius'), findsOneWidget);
-    expect(find.text('Apple Music'), findsOneWidget);
+    expect(find.text('Apple Music'), findsNothing);
 
     await tester.runAsync(() => coverCtrl.removeCover('pl-local-test'));
     expect(container.read(playlistCoversProvider).containsKey('pl-local-test'), isFalse);

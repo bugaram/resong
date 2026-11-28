@@ -27,7 +27,7 @@ O serviço interno roda em loopback (`127.0.0.1`) dentro do próprio aplicativo.
 ### Motor e fontes
 
 - **Motor local em Dart:** busca, resolução de áudio, letras e proxy HTTP rodam no mesmo processo do app.
-- **Fontes nativas:** YouTube Music, SoundCloud, Audius e Apple Music via iTunes.
+- **Fontes nativas:** YouTube Music, SoundCloud e Audius — todas com áudio completo.
 - **Spotify opcional:** busca por link público, ISRC e catálogo após configurar credenciais em **Configurações → Fontes → Spotify**.
 - **Addons BitChord:** adicione, reordene e verifique a saúde de fontes externas compatíveis direto pelo app.
 - **Conjunto atual:** Deezer e Internet Archive não fazem parte deste build. Fontes com preview curto ou catálogo instável não entram na fila de reprodução.
@@ -105,7 +105,6 @@ flutter run -d chrome
 | :--- | :--- | :--- |
 | Spotify | Configurações → Fontes → Spotify | Desativado; sem credenciais salvas |
 | Audius | Configurações → Fontes | Ativado |
-| Apple Music (iTunes) | Configurações → Fontes | Ativado |
 | Addons BitChord | Configurações → Fontes → Protocolo BitChord | Lista vazia |
 | Tema e paleta | Configurações → Aparência | Segue a capa atual |
 | Atualizações | Configurações → Atualizações | GitHub Release de `fraudar/resong` |
@@ -121,7 +120,7 @@ flowchart LR
   player[just_audio / media_kit / audio_service]
   engine[LocalEngineServer em Dart]
   store[resong_store.json]
-  sources[YT Music / SoundCloud / Audius / iTunes / Spotify]
+  sources[YT Music / SoundCloud / Audius / Spotify]
   addons[Addons BitChord]
   lyrics[Letras: LyricsPlus / NetEase / LRCLIB / YTM]
   proxy[Proxy Range + HLS em 127.0.0.1]
@@ -165,7 +164,6 @@ resong/
 │   │   │   ├── addon_client.dart
 │   │   │   ├── audius_client.dart
 │   │   │   ├── engine_utils.dart
-│   │   │   ├── itunes_client.dart
 │   │   │   ├── local_engine.dart
 │   │   │   ├── local_engine_io.dart
 │   │   │   ├── local_engine_stub.dart
@@ -317,7 +315,7 @@ O teste de widget cobre fontes nativas, addons BitChord, parsing de `SourcesSnap
 
 Distribuído sob a licença [MIT](LICENSE).
 
-resong é independente e não possui afiliação com YouTube, SoundCloud, Spotify, Audius ou Apple Music.
+resong é independente e não possui afiliação com YouTube, SoundCloud, Spotify ou Audius.
 
 ---
 <sub>readkit.project/v1 · MIT · fraudar · <a href="https://github.com/fraudar/resong">repo</a></sub>

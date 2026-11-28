@@ -141,6 +141,12 @@ class LocalStore {
     await _flush();
   }
 
+  Future<void> clearMatch(String sourceId) async {
+    await ensureReady();
+    matches.remove(sourceId);
+    await _flush();
+  }
+
   // --- searches ---
   void saveSearch(String q) {
     final clean = q.trim();

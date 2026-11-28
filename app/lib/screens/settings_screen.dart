@@ -623,7 +623,6 @@ class _SourcesSection extends ConsumerWidget {
                 subtitle: Text(
                   switch (native.id) {
                     'audius' => 'Streaming gratuito • sem autenticação',
-                    'itunes' => 'Prévia de 30s • sem chave de API',
                     _ => 'Catálogo aberto • sem autenticação',
                   },
                   style: TextStyle(fontSize: 11.5, color: colors.textSecondary),

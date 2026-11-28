@@ -506,8 +506,7 @@ class NativeSourceInfo {
         configured: json['configured'] as bool? ?? true,
         enabled: json['enabled'] as bool? ?? true,
         configurable: json['configurable'] as bool? ?? (json['id'] == 'spotify'),
-        toggleable: json['toggleable'] as bool? ??
-            (json['id'] == 'audius' || json['id'] == 'itunes'),
+        toggleable: json['toggleable'] as bool? ?? (json['id'] == 'audius'),
         clientIdPreview: json['client_id_preview'] as String?,
       );
 }
@@ -526,7 +525,6 @@ class SourcesSnapshot {
         configurable: true,
       ),
       NativeSourceInfo(id: 'audius', label: 'Audius', toggleable: true),
-      NativeSourceInfo(id: 'itunes', label: 'Apple Music (iTunes)', toggleable: true),
     ],
   });
 
@@ -557,7 +555,6 @@ class SourcesSnapshot {
                   configurable: true,
                 ),
                 NativeSourceInfo(id: 'audius', label: 'Audius', toggleable: true),
-                          NativeSourceInfo(id: 'itunes', label: 'Apple Music (iTunes)', toggleable: true),
               ],
       );
 }

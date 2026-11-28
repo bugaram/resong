@@ -2,7 +2,6 @@
 import 'addon_client.dart';
 import 'audius_client.dart';
 import 'engine_utils.dart';
-import 'itunes_client.dart';
 import 'local_store.dart';
 import 'soundcloud_client.dart';
 import 'spotify_client.dart';
@@ -35,22 +34,35 @@ class StreamResolver {
     if (id.startsWith('sc:')) return (source: 'sc', rest: id.substring(3));
     if (id.startsWith('sp:')) return (source: 'sp', rest: id.substring(3));
     if (id.startsWith('au:')) return (source: 'au', rest: id.substring(3));
-    if (id.startsWith('it:')) return (source: 'it', rest: id.substring(3));
     throw ResolveException('ID de faixa desconhecido: $id', status: 400);
+  }
+
+  /// Compara a duração esperada (metadados) com a do candidato. Rejeita
+  /// preview/trecho: tolerância generosa de 25% ou 20s, o que for maior.
+  /// Sem duração esperada, aceita — o filtro só protege quando há referência.
+  static bool _durationMatches(int? expectedMs, Object? candidateMs) {
+    if (expectedMs == null || expectedMs <= 0) return true;
+    final cand = (candidateMs as num?)?.toInt();
+    if (cand == null || cand <= 0) return true;
+    final diff = (cand - expectedMs).abs();
+    final tolerance = expectedMs * 0.25 > 20000 ? expectedMs * 0.25 : 20000;
+    return diff <= tolerance;
   }
 
   Future<ResolvedStreamResult?> _fallbackSoundCloud(
     String? title,
     List<String> artists, {
     bool progressiveOnly = false,
+    int? durationMs,
   }) async {
     if (title == null || title.trim().isEmpty) return null;
     final query = [title, if (artists.isNotEmpty) artists.first].join(' ').trim();
     if (query.isEmpty) return null;
-    final hits = await SoundCloudClient.instance.search(query, limit: 5);
+    final hits = await SoundCloudClient.instance.search(query, limit: 8);
     for (final cand in hits) {
       final id = cand['id'] as String? ?? '';
       if (!id.startsWith('sc:')) continue;
+      if (!_durationMatches(durationMs, cand['duration_ms'])) continue;
       final sc = await SoundCloudClient.instance.resolveStream(id.substring(3), progressiveOnly: progressiveOnly);
       if (sc != null) return sc;
     }
@@ -100,7 +112,7 @@ class StreamResolver {
             progressive: progressive,
           );
         }
-        final sc = await _fallbackSoundCloud(title, artists, progressiveOnly: progressive);
+        final sc = await _fallbackSoundCloud(title, artists, progressiveOnly: progressive, durationMs: durationMs);
         if (sc != null) return sc;
       }
       throw ResolveException('Stream do addon indisponível');
@@ -110,12 +122,6 @@ class StreamResolver {
       final au = await AudiusClient.instance.resolveStream(parsed.rest);
       if (au != null) return au;
       throw ResolveException('Stream do Audius indisponível');
-    }
-
-    if (parsed.source == 'it') {
-      final it = await ITunesClient.instance.resolveStream(parsed.rest);
-      if (it != null) return it;
-      throw ResolveException('Preview da Apple Music indisponível');
     }
 
     if (parsed.source == 'sc') {
@@ -146,7 +152,12 @@ class StreamResolver {
     }
 
     // sp:* — match persistente com ISRC/catálogo -> YT Music -> SoundCloud -> Audius
-    final cachedMatch = LocalStore.instance.getMatch(id);
+    var cachedMatch = LocalStore.instance.getMatch(id);
+    // Match antigo da Apple Music não serve mais (só previa). Descarta.
+    if (cachedMatch != null && cachedMatch.startsWith('it:')) {
+      await LocalStore.instance.clearMatch(id);
+      cachedMatch = null;
+    }
     if (cachedMatch != null) {
       if (cachedMatch.startsWith('yt:')) {
         return YtMusicClient.instance.resolveStream(cachedMatch.substring(3), title: title, artists: artists, progressive: progressive);
@@ -158,10 +169,6 @@ class StreamResolver {
       if (cachedMatch.startsWith('au:')) {
         final au = await AudiusClient.instance.resolveStream(cachedMatch.substring(3));
         if (au != null) return au;
-      }
-      if (cachedMatch.startsWith('it:')) {
-        final it = await ITunesClient.instance.resolveStream(cachedMatch.substring(3));
-        if (it != null) return it;
       }
     }
 
@@ -208,19 +215,16 @@ class StreamResolver {
         final sc = await SoundCloudClient.instance.resolveStream(mId.substring(3), progressiveOnly: progressive);
         if (sc != null) return sc;
       }
-      if (mId.startsWith('it:')) {
-        final it = await ITunesClient.instance.resolveStream(mId.substring(3));
-        if (it != null) return it;
-      }
     }
 
     final scHits = await SoundCloudClient.instance.search(
       [effectiveTitle, if (effectiveArtists.isNotEmpty) effectiveArtists.first].join(' '),
-      limit: 5,
+      limit: 8,
     );
     for (final cand in scHits) {
       final cid = cand['id'] as String? ?? '';
       if (!cid.startsWith('sc:')) continue;
+      if (!_durationMatches(effectiveDur, cand['duration_ms'])) continue;
       final sc = await SoundCloudClient.instance.resolveStream(cid.substring(3), progressiveOnly: progressive);
       if (sc != null) {
         await LocalStore.instance.saveMatch(id, cid);
@@ -230,11 +234,12 @@ class StreamResolver {
 
     final auHits = await AudiusClient.instance.search(
       [effectiveTitle, if (effectiveArtists.isNotEmpty) effectiveArtists.first].join(' '),
-      limit: 3,
+      limit: 5,
     );
     for (final cand in auHits) {
       final cid = cand['id'] as String? ?? '';
       if (!cid.startsWith('au:')) continue;
+      if (!_durationMatches(effectiveDur, cand['duration_ms'])) continue;
       final au = await AudiusClient.instance.resolveStream(cid.substring(3));
       if (au != null) {
         await LocalStore.instance.saveMatch(id, cid);

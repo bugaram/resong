@@ -64,8 +64,6 @@ bool isHostAllowedForProxy(String host) {
     '.soundcloud.cloud',
     '.media-streaming.soundcloud.cloud',
     '.audius.co',
-    '.itunes.apple.com',
-    '.mzstatic.com',
   ];
   return suffixes.any((s) => lower == s.substring(1) || lower.endsWith(s)) ||
       dynamicAllowedHosts.contains(lower);

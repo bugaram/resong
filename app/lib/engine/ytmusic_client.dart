@@ -1067,8 +1067,10 @@ class YtMusicClient {
 
     final targetHasVariant = _variantRx.hasMatch(title);
     final primaryArtist = artists.isNotEmpty ? artists.first : '';
+    final hasExpectedDur = durationMs != null && durationMs > 30000;
     Map<String, dynamic>? best;
     var bestScore = -999.0;
+    var anyAccepted = false;
 
     for (var i = 0; i < candidates.length; i++) {
       final c = candidates[i];
@@ -1076,6 +1078,14 @@ class YtMusicClient {
       final cArtists = (c['artists'] as List?)?.cast<String>() ?? const [];
       final cAlbum = c['album'] as String?;
       final cDurMs = (c['duration_ms'] as num?)?.toInt();
+
+      // Preview/trecho: candidato com duração muito menor que a esperada nunca
+      // entra na seleção quando há duração de referência. 30s de preview contra
+      // 3min de faixa é rejeição dura, não penalidade.
+      if (hasExpectedDur && cDurMs != null && cDurMs > 0 && cDurMs < durationMs * 0.6) {
+        continue;
+      }
+      anyAccepted = true;
 
       final titleScore = tokenSimilarity(title, cTitle) * 50;
       final artistScore = primaryArtist.isNotEmpty
@@ -1112,6 +1122,9 @@ class YtMusicClient {
         best = c;
       }
     }
+    // Nada sobrou depois do filtro de duração: devolve null para o resolver
+    // cair no SoundCloud/Audius em vez de entregar um preview.
+    if (!anyAccepted) return null;
     return best ?? candidates.first;
   }
 

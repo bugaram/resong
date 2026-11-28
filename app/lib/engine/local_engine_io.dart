@@ -8,7 +8,6 @@ import '../core/format.dart';
 import 'addon_client.dart';
 import 'audius_client.dart';
 import 'engine_utils.dart';
-import 'itunes_client.dart';
 import 'local_store.dart';
 import 'lyrics_engine.dart';
 import 'soundcloud_client.dart';
@@ -434,7 +433,6 @@ class LocalEngineServer {
           ? SpotifyClient.instance.search(q, limit: limit).catchError((_) => <String, List<Map<String, dynamic>>>{})
           : Future.value(<String, List<Map<String, dynamic>>>{}),
       AudiusClient.instance.search(q, limit: limit.clamp(1, 6)).catchError((_) => <Map<String, dynamic>>[]),
-      ITunesClient.instance.search(q, limit: limit.clamp(1, 8)).catchError((_) => <Map<String, dynamic>>[]),
       bitchordMode
           ? Future.value(<Map<String, dynamic>>[])
           : AddonClient.instance.searchEnabledAddons(q, limit: limit.clamp(1, 12)).catchError((_) => <Map<String, dynamic>>[]),
@@ -444,8 +442,7 @@ class LocalEngineServer {
     final scTracks = results[1] as List<Map<String, dynamic>>;
     final sp = results[2] as Map<String, List<Map<String, dynamic>>>;
     final auTracks = results[3] as List<Map<String, dynamic>>;
-    final itTracks = results[4] as List<Map<String, dynamic>>;
-    final addonTracks = results[5] as List<Map<String, dynamic>>;
+    final addonTracks = results[4] as List<Map<String, dynamic>>;
 
     var ytTracks = (yt['tracks'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
     final ytTop = yt['top'] as Map<String, dynamic>?;
@@ -465,7 +462,6 @@ class LocalEngineServer {
     final combined = _dedupeTracks([
       ...addonTracks,
       ...mergedPrimary,
-      ...itTracks,
       ...auTracks,
       ...scTracks,
     ]).take(limit > 32 ? limit : 32).toList();
@@ -504,7 +500,6 @@ class LocalEngineServer {
         'soundcloud': scTracks.isNotEmpty,
         'spotify': SpotifyClient.instance.isEnabled && sp.isNotEmpty,
         'audius': auTracks.isNotEmpty,
-        'itunes': itTracks.isNotEmpty,
         'addons': addonTracks.length,
       },
     });
@@ -520,8 +515,6 @@ class LocalEngineServer {
       track = await SoundCloudClient.instance.track(id.substring(3));
     } else if (id.startsWith('au:')) {
       track = await AudiusClient.instance.track(id.substring(3));
-    } else if (id.startsWith('it:')) {
-      track = await ITunesClient.instance.track(id.substring(3));
     } else if (id.startsWith('sp:track:')) {
       track = await SpotifyClient.instance.track(id.substring(9));
     } else {
@@ -1420,16 +1413,6 @@ class LocalEngineServer {
         'configurable': false,
         'toggleable': true,
       },
-      {
-        'id': 'itunes',
-        'label': 'Apple Music (iTunes)',
-        'fixed': true,
-        'allow_downloads': false,
-        'configured': true,
-        'enabled': ITunesClient.instance.isEnabled,
-        'configurable': false,
-        'toggleable': true,
-      },
     ];
   }
 
@@ -1463,11 +1446,6 @@ class LocalEngineServer {
       final enabled = body['enabled'] is bool ? body['enabled'] as bool : true;
       if (seg[3] == 'audius') {
         await AudiusClient.instance.setEnabled(enabled);
-        await _sendJson(res, 200, {'native_sources': _nativeSourcesList()});
-        return;
-      }
-      if (seg[3] == 'itunes') {
-        await ITunesClient.instance.setEnabled(enabled);
         await _sendJson(res, 200, {'native_sources': _nativeSourcesList()});
         return;
       }
