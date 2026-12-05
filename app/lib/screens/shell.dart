@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart' hide RepeatMode;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:solar_icons_flutter/solar_icons_flutter.dart';
@@ -38,6 +39,12 @@ class Shell extends ConsumerStatefulWidget {
 }
 
 class _ShellState extends ConsumerState<Shell> {
+  static const _desktopMinWidth = 860.0;
+  static const _escape = SingleActivator(
+    LogicalKeyboardKey.escape,
+    includeRepeats: false,
+  );
+
   final _navKeys = [
     GlobalKey<NavigatorState>(),
     GlobalKey<NavigatorState>(),
@@ -54,6 +61,64 @@ class _ShellState extends ConsumerState<Shell> {
 
   bool _sidebarCollapsed = false;
   bool _libraryExpanded = true;
+  final _desktopTabHistory = <int>[];
+  bool _returningToTab = false;
+  bool _desktopBackInProgress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addEarlyKeyEventHandler(_handleEscape);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_handleEscape);
+    super.dispose();
+  }
+
+  KeyEventResult _handleEscape(KeyEvent event) {
+    if (!_escape.accepts(event, HardwareKeyboard.instance) ||
+        MediaQuery.sizeOf(context).width < _desktopMinWidth) {
+      return KeyEventResult.ignored;
+    }
+    final shellRoute = ModalRoute.of(context);
+    final focusedContext = FocusManager.instance.primaryFocus?.context;
+    final focusedRoute = focusedContext == null ? null : ModalRoute.of(focusedContext);
+    // Popup routes already handle DismissIntent and respect their own barrier.
+    if (focusedRoute is PopupRoute) return KeyEventResult.ignored;
+
+    if (shellRoute?.isCurrent == true) {
+      _desktopBack();
+    } else if (focusedRoute is PageRoute &&
+        focusedRoute.isCurrent &&
+        focusedRoute.navigator == shellRoute?.navigator) {
+      // Settings and the expanded player are on the root navigator.
+      focusedRoute.navigator?.maybePop();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _desktopBack() async {
+    if (_desktopBackInProgress) return;
+    _desktopBackInProgress = true;
+    try {
+      final index = ref.read(shellTabProvider);
+      final currentNav = _navKeys[index].currentState;
+      if (currentNav != null && await currentNav.maybePop()) return;
+      if (!mounted || ref.read(shellTabProvider) != index || _desktopTabHistory.isEmpty) return;
+      _returningToTab = true;
+      try {
+        ref.read(shellTabProvider.notifier).state = _desktopTabHistory.removeLast();
+      } finally {
+        _returningToTab = false;
+      }
+    } finally {
+      _desktopBackInProgress = false;
+    }
+  }
 
   void _go(int i) {
     final current = ref.read(shellTabProvider);
@@ -71,7 +136,9 @@ class _ShellState extends ConsumerState<Shell> {
 
   void _openPlaylist(String id) {
     _goLibrarySubTab(1);
-    _navKeys[2].currentState?.push(
+    final navigator = _navKeys[2].currentState;
+    navigator?.popUntil((route) => route.isFirst);
+    navigator?.push(
       MaterialPageRoute<void>(builder: (_) => LocalPlaylistScreen(id: id)),
     );
   }
@@ -80,18 +147,30 @@ class _ShellState extends ConsumerState<Shell> {
   Widget build(BuildContext context) {
     final index = ref.watch(shellTabProvider);
     final libSubIndex = ref.watch(libraryTabProvider);
-    ref.listen<int>(shellTabProvider, (_, next) {
-      _navKeys[next].currentState?.popUntil((route) => route.isFirst);
-    });
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final palette = ref.watch(currentPaletteProvider);
     final colors = context.colors;
-    final isDesktop = MediaQuery.sizeOf(context).width >= 860;
+    final isDesktop = MediaQuery.sizeOf(context).width >= _desktopMinWidth;
+    ref.listen<int>(shellTabProvider, (previous, next) {
+      if (isDesktop) {
+        if (!_returningToTab && previous != null && previous != next) {
+          if (_desktopTabHistory.length >= 40) _desktopTabHistory.removeAt(0);
+          _desktopTabHistory.add(previous);
+        }
+      } else {
+        _desktopTabHistory.clear();
+        _navKeys[next].currentState?.popUntil((route) => route.isFirst);
+      }
+    });
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
+        if (isDesktop) {
+          await _desktopBack();
+          return;
+        }
         final currentNav = _navKeys[index].currentState;
         if (currentNav != null && await currentNav.maybePop()) return;
         if (index != 0) {
@@ -101,7 +180,9 @@ class _ShellState extends ConsumerState<Shell> {
       child: Scaffold(
         backgroundColor: colors.bg,
         body: isDesktop
-            ? Column(
+            ? _DesktopChromeBackdrop(
+                palette: palette,
+                child: Column(
                 children: [
                   Expanded(
                     child: Row(
@@ -123,7 +204,7 @@ class _ShellState extends ConsumerState<Shell> {
                           child: Column(
                             children: [
                               _DesktopTopUtilityRow(
-                                onBack: () => _navKeys[index].currentState?.maybePop(),
+                                onBack: _desktopBack,
                                 onOpenProfile: () => _go(3),
                               ),
                               Expanded(
@@ -131,7 +212,13 @@ class _ShellState extends ConsumerState<Shell> {
                                   index: index,
                                   children: [
                                     for (var i = 0; i < _roots.length; i++)
-                                      _TabNavigator(navigatorKey: _navKeys[i], root: _roots[i]),
+                                      TickerMode(
+                                        enabled: index == i,
+                                        child: ExcludeFocus(
+                                          excluding: index != i,
+                                          child: _TabNavigator(navigatorKey: _navKeys[i], root: _roots[i]),
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
@@ -150,6 +237,7 @@ class _ShellState extends ConsumerState<Shell> {
                     ),
                   ),
                 ],
+                ),
               )
             : Stack(
                 children: [
@@ -157,7 +245,10 @@ class _ShellState extends ConsumerState<Shell> {
                     index: index,
                     children: [
                       for (var i = 0; i < _roots.length; i++)
-                        _TabNavigator(navigatorKey: _navKeys[i], root: _roots[i]),
+                        TickerMode(
+                          enabled: index == i,
+                          child: _TabNavigator(navigatorKey: _navKeys[i], root: _roots[i]),
+                        ),
                     ],
                   ),
                   // Dock inferior flutuante compacto (MiniPlayer + NavPill fina em vidro) — layout mobile preservado
@@ -193,6 +284,41 @@ class _ShellState extends ConsumerState<Shell> {
 
 Color _navigationSurface(ArtworkPalette palette, ThemeColors colors) =>
     Color.lerp(colors.bg, palette.backdropFor(colors.isDark), colors.isDark ? 0.82 : 0.45)!;
+
+/// One continuous artwork-to-background wash behind the desktop chrome.
+class _DesktopChromeBackdrop extends StatelessWidget {
+  const _DesktopChromeBackdrop({required this.palette, required this.child});
+
+  final ArtworkPalette palette;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: const [0.0, 0.24, 0.56, 0.88, 1.0],
+          colors: [
+            Color.lerp(colors.bg, palette.backdropFor(colors.isDark), colors.isDark ? 0.52 : 0.48)!,
+            Color.lerp(colors.bg, palette.secondaryFor(colors.isDark), colors.isDark ? 0.24 : 0.22)!,
+            colors.bg,
+            colors.bg,
+            Color.lerp(colors.bg, palette.backdropFor(colors.isDark), colors.isDark ? 0.18 : 0.12)!,
+          ],
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+BorderSide _desktopChromeDivider(ThemeColors colors) =>
+    BorderSide(color: colors.stroke.withValues(alpha: colors.stroke.a * 0.55));
 
 class _TabNavigator extends StatelessWidget {
   const _TabNavigator({required this.navigatorKey, required this.root});
@@ -360,7 +486,6 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final palette = ref.watch(currentPaletteProvider);
     final playlists = ref.watch(playlistsProvider);
     final playlistCovers = ref.watch(playlistCoversProvider);
     return AnimatedContainer(
@@ -368,8 +493,7 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
       curve: Curves.easeOutCubic,
       width: collapsed ? 60 : 210,
       decoration: BoxDecoration(
-        color: _navigationSurface(palette, colors),
-        border: Border(right: BorderSide(color: colors.stroke, width: 1)),
+        border: Border(right: _desktopChromeDivider(colors)),
       ),
       child: LayoutBuilder(builder: (context, constraints) {
         final compact = collapsed || constraints.maxWidth < 160;
@@ -758,21 +882,15 @@ class _DesktopTopUtilityRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final palette = ref.watch(currentPaletteProvider);
     final identity = ref.watch(profileIdentityProvider);
     final avatarBytes = identity.avatarBytes;
     final initial = identity.name.trim().isEmpty
         ? 'O'
         : identity.name.trim().characters.first.toUpperCase();
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
+    return Container(
       height: 46,
       decoration: BoxDecoration(
-        color: _navigationSurface(palette, colors),
-        border: Border(
-          bottom: BorderSide(color: colors.stroke.withValues(alpha: 0.65), width: 1),
-        ),
+        border: Border(bottom: _desktopChromeDivider(colors)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -851,16 +969,11 @@ class _DesktopNowPlayingBar extends ConsumerWidget {
     ref.watch(playerModeProvider);
     final isFav = ref.watch(favoritesProvider.select((favs) => favs.any((t) => t.id == track.id)));
     final fxActive = ref.watch(audioFxProvider.select((f) => f.hasActiveEffects));
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 420),
-      curve: Curves.easeOutCubic,
+    return Container(
       height: 66,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: _navigationSurface(palette, colors),
-        border: Border(
-          top: BorderSide(color: colors.stroke.withValues(alpha: 0.70), width: 1),
-        ),
+        border: Border(top: _desktopChromeDivider(colors)),
       ),
       child: Row(
         children: [

@@ -36,6 +36,10 @@ abstract final class DetailScreen {
     final targetName = (artistName ?? (track.artists.isNotEmpty ? track.artists.first : '')).trim();
     final isPrimary = track.artists.isEmpty || artistName == null || targetName == track.artists.first.trim();
     if (isPrimary) {
+      final catalogArtist = track.extra['catalog_artist_id'];
+      if (catalogArtist is String && RegExp(r'^dz:artist:[1-9][0-9]{0,17}$').hasMatch(catalogArtist)) {
+        return catalogArtist;
+      }
       final ch = (track.extra['channel_id'] as String?)?.trim();
       if (ch != null && ch.isNotEmpty) return 'ytar:$ch';
       final spArtist = (track.extra['artist_id'] as String?)?.trim();
@@ -143,7 +147,7 @@ class _AlbumScreen extends ConsumerWidget {
               : (dlState.allDownloaded ? 'Disponível offline — Ver Downloads' : 'Baixar todas'),
           trailingActive: dlState.allDownloaded,
           trailingProgress: dlState.downloadingAny ? dlState.progress : null,
-          onTrailingTap: tracks.isEmpty
+           onTrailingTap: !tracks.any((t) => t.canDownload)
               ? null
               : dlState.downloadingAny
                   ? () => _cancelDownloads(ref, tracks)
@@ -155,7 +159,9 @@ class _AlbumScreen extends ConsumerWidget {
             ref,
             title: detail.ref.title,
             tracks: tracks,
-            onDownloadAll: () => _downloadAll(context, ref, tracks),
+             onDownloadAll: tracks.any((t) => t.canDownload)
+                 ? () => _downloadAll(context, ref, tracks)
+                 : null,
           ),
           slivers: [
             SliverList(
@@ -250,7 +256,7 @@ class _PlaylistScreen extends ConsumerWidget {
               : (dlState.allDownloaded ? 'Disponível offline — Ver Downloads' : 'Baixar todas'),
           trailingActive: dlState.allDownloaded,
           trailingProgress: dlState.downloadingAny ? dlState.progress : null,
-          onTrailingTap: tracks.isEmpty
+           onTrailingTap: !tracks.any((t) => t.canDownload)
               ? null
               : dlState.downloadingAny
                   ? () => _cancelDownloads(ref, tracks)
@@ -262,7 +268,9 @@ class _PlaylistScreen extends ConsumerWidget {
             ref,
             title: detail.ref.title,
             tracks: tracks,
-            onDownloadAll: () => _downloadAll(context, ref, tracks),
+             onDownloadAll: tracks.any((t) => t.canDownload)
+                 ? () => _downloadAll(context, ref, tracks)
+                 : null,
           ),
           slivers: [
             SliverList(
@@ -420,7 +428,9 @@ class _ArtistScreenState extends ConsumerState<_ArtistScreen> {
             ref,
             title: detail.ref.name,
             tracks: playSource,
-            onDownloadAll: playSource.isEmpty ? null : () => _downloadAll(context, ref, playSource),
+             onDownloadAll: playSource.any((t) => t.canDownload)
+                 ? () => _downloadAll(context, ref, playSource)
+                 : null,
           ),
           slivers: [
             if (availableTabs.length > 1)
@@ -701,14 +711,15 @@ class _CollectionDlState {
 }
 
 _CollectionDlState _collectionDlState(List<Track> tracks, List<DownloadRecord> downloads) {
-  if (tracks.isEmpty) {
+  final eligible = tracks.where((t) => t.canDownload);
+  if (eligible.isEmpty) {
     return const _CollectionDlState(allDownloaded: false, downloadingAny: false, progress: 0);
   }
   final byId = {for (final d in downloads) d.trackId: d};
   var doneCount = 0;
   var activeCount = 0;
   var sum = 0.0;
-  for (final t in tracks) {
+  for (final t in eligible) {
     final d = byId[t.id];
     if (d != null && d.hasPlayableLocal) {
       doneCount++;
@@ -719,20 +730,21 @@ _CollectionDlState _collectionDlState(List<Track> tracks, List<DownloadRecord> d
     }
   }
   return _CollectionDlState(
-    allDownloaded: doneCount == tracks.length,
+    allDownloaded: doneCount == eligible.length,
     downloadingAny: activeCount > 0,
-    progress: (sum / tracks.length).clamp(0.0, 1.0),
+    progress: (sum / eligible.length).clamp(0.0, 1.0),
   );
 }
 
 Future<void> _downloadAll(BuildContext context, WidgetRef ref, List<Track> tracks) async {
   final notifier = ref.read(downloadsProvider.notifier);
-  for (final t in tracks) {
+  final eligible = tracks.where((t) => t.canDownload).toList();
+  for (final t in eligible) {
     await notifier.request(t);
   }
   if (context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${tracks.length} faixas na fila de download')),
+      SnackBar(content: Text('${eligible.length} faixas na fila de download')),
     );
   }
 }

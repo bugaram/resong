@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
 import '../core/audio_tags.dart';
+import '../core/external_music_provider.dart';
 import '../core/local_image.dart';
 import '../core/models.dart';
 import '../core/palette.dart';
@@ -73,13 +74,19 @@ class SearchController extends StateNotifier<SearchState> {
 
   void changed(String raw) {
     final q = raw.trim();
-    state = state.copyWith(query: raw, loading: q.isNotEmpty);
     _debounce?.cancel();
+    final token = ++_epoch;
     if (q.isEmpty) {
       state = const SearchState();
       return;
     }
-    final token = ++_epoch;
+    if (parseExternalMusicLink(q) != null) {
+      // Do not forward a pasted provider URL or its query parameters to
+      // unrelated search services. Only an explicit tap opens the URL.
+      state = SearchState(query: raw);
+      return;
+    }
+    state = state.copyWith(query: raw, loading: true);
     _debounce = Timer(const Duration(milliseconds: 320), () => _run(q, token));
   }
 

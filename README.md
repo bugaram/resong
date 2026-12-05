@@ -21,13 +21,15 @@ Abra **Assets** na [release mais recente](https://github.com/bugaram/resong/rele
 | Plataforma | Arquivo | Como instalar |
 | --- | --- | --- |
 | Windows x64 | `resong-windows-x64.exe` | Abra o instalador. |
-| Android | `resong-android.apk` | Abra o APK no dispositivo. O Android pode pedir permissão para instalar apps dessa fonte. |
+| Android | `resong-android.apk` (universal) | Nas releases com APKs por arquitetura, escolha `arm64-v8a` para ARM 64 bits, `armeabi-v7a` para ARM 32 bits ou `x86_64` para Intel/AMD 64 bits. Na dúvida, use o universal. |
 | Linux x64 | `resong-linux-x64.deb` ou `resong-linux-x64.tar.gz` | Use o `.deb` em Debian/Ubuntu ou extraia o `.tar.gz` e siga as instruções do pacote. |
 | iOS | `resong-ios-unsigned.ipa` | IPA sem assinatura; precisa ser assinado para sideload. Não é um download da App Store. |
 
 ## Recursos
 
 - **Busca e reprodução:** YouTube Music, SoundCloud e Audius. Addons compatíveis com BitChord podem ser gerenciados em **Configurações → Fontes**.
+- **Deezer e Spotify:** resultados do catálogo público do Deezer aparecem na busca e links públicos dos dois serviços abrem fichas no resong. Quando houver uma faixa equivalente, o resong toca pela fonte de áudio correspondente. Use **Abrir no Spotify** ou **Abrir no Deezer** para ouvir no serviço original. O Spotify também tem atalho para busca externa e importação de playlists, sem vincular a conta. [Como as fontes funcionam](docs/music-providers.md).
+- **Outros serviços:** Amazon Music, VK Music, OK.ru e Yandex Music têm atalhos na busca e nas Configurações. Cole um link público compatível para abrir no serviço original; essas faixas não entram na fila do resong.
 - **Biblioteca offline:** favoritos, histórico, playlists e downloads. Quando disponíveis, metadados e capa são gravados nos arquivos baixados.
 - **Letras e áudio:** letras sincronizadas, karaokê palavra por palavra quando a fonte oferece esse formato, equalizador de cinco bandas, Bass Boost, áudio 8D e crossfade.
 - **Interface adaptável:** sidebar e painéis no desktop, mini-player e gestos no celular. A paleta pode acompanhar a capa da faixa atual.
@@ -38,7 +40,7 @@ Abra **Assets** na [release mais recente](https://github.com/bugaram/resong/rele
 
 - **Importação:** links públicos de playlists do YouTube, YouTube Music e SoundCloud; também aceita M3U/JSPF. No Spotify, a prévia pública pode ser parcial: para importar as faixas registradas no [export da conta](https://support.spotify.com/article/understanding-my-data/), use **Escolher JSON** e selecione `Playlist1.json` ou outra parte do export. O Spotify fornece metadados, não áudio.
 - **Bandcamp, Genius e MusicBrainz:** Bandcamp reproduz o áudio exposto no player público; Genius pode fornecer letras sem sincronização; MusicBrainz complementa a discografia dos artistas.
-- **Discord Rich Presence:** a integração de conta exige um build provisionado com o Social SDK oficial. O SDK não é necessário para compilar o app padrão.
+- **Discord Rich Presence:** no Windows e Linux, ative em Configurações com o Discord Desktop aberto, sem vincular a conta. No Android e iOS, a vinculação exige um build provisionado com o Social SDK oficial. [Detalhes](docs/discord-rich-presence.md).
 
 </details>
 
@@ -79,7 +81,7 @@ Execute no diretório `app`:
 - **Android:** `flutter build apk --release` gera `build/app/outputs/flutter-apk/app-release.apk`.
 - **iOS:** `flutter build ios --release --no-codesign` gera o `Runner.app`. O workflow monta o IPA sem assinatura; para um IPA assinado, configure o Xcode e use `flutter build ipa --release`.
 
-O [workflow de release](.github/workflows/release.yml) valida se a versão em [`app/pubspec.yaml`](app/pubspec.yaml) corresponde à tag `vX.Y.Z`, roda os testes e aguarda os quatro builds antes de publicar os cinco pacotes. Também pode ser executado manualmente com uma tag existente; por padrão, a execução manual só valida e gera artefatos.
+O [workflow de release](.github/workflows/release.yml) valida se a versão em [`app/pubspec.yaml`](app/pubspec.yaml) corresponde à tag `vX.Y.Z`, roda os testes e aguarda os quatro builds antes de publicar. O Android mantém o APK universal e, para novas tags, também gera os APKs por arquitetura. Por padrão, a execução manual só valida e gera artefatos. Veja [como verificar tamanho e desempenho](docs/performance.md).
 
 </details>
 

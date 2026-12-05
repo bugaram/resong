@@ -1,0 +1,11 @@
+# Fontes de música
+
+- **YouTube Music, SoundCloud e Audius:** fontes de áudio do player. Addons compatíveis com BitChord podem ser configurados à parte.
+- **Bandcamp:** o resong abre links públicos de faixas e álbuns e usa apenas o áudio exposto pelo player da página. Não há download pelo resong.
+- **Deezer:** o catálogo público preenche uma seção da busca e aceita links `deezer.com` de faixa, álbum e artista. Os itens levam ao catálogo e podem tocar uma faixa correspondente por outra fonte. O app não usa as prévias nem baixa áudio do Deezer. O botão em **Configurações → Fontes** tira o Deezer da busca por texto; colar um link continua sendo uma consulta explícita.
+- **Spotify:** links `open.spotify.com` ou `spotify:…` carregam os metadados do player público. No resong, o áudio depende de uma faixa equivalente em outra fonte; para ouvir diretamente no Spotify, use **Abrir no Spotify**. A busca por texto no Spotify abre o serviço oficial; não é agregada aos resultados locais. Importação de playlists por link público ou pelo JSON exportado da conta não exige vinculação. O link público pode expor só parte da playlist.
+- **Amazon Music, VK Music, OK.ru Música e Yandex Music:** disponíveis em **Busca → Outros serviços** e **Configurações → Fontes → Outros serviços**. Links públicos de música compatíveis são reconhecidos ao colar na busca e só abrem quando você toca no botão. Amazon Music e Yandex Music também recebem a consulta quando escolhidos nesse menu; VK Music e OK.ru abrem a página de música. Não são fontes de áudio nem de busca agregada, não mexem na fila e não coletam credenciais no resong.
+
+## Referência: muffon
+
+O [muffon](https://github.com/staniel359/muffon) usa a [API Rails do projeto](https://github.com/staniel359/muffon-api) como intermediária. Os adaptadores de [Deezer](https://github.com/staniel359/muffon-api/blob/eeac66d/app/services/deezer/base.rb) e [Amazon Music](https://github.com/staniel359/muffon-api/blob/eeac66d/app/services/amazonmusic/base.rb) usam rotas e mecanismos de sessão do cliente web. O resong não depende desse backend: usa o catálogo público do Deezer e o embed público do Spotify. A [API oficial do Amazon Music](https://developer.amazon.com/docs/music/API_web_overview_v2.html) está em beta fechado e exige aprovação e OAuth para integrar catálogo e reprodução.

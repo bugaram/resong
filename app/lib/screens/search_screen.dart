@@ -4,11 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:solar_icons_flutter/solar_icons_flutter.dart';
 
 import '../core/theme.dart';
+import '../core/external_music_provider.dart';
+import '../core/music_provider_link.dart';
 import '../state/library.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
 import '../widgets/glass.dart';
+import '../widgets/external_music_menu.dart';
 import '../widgets/liquid_wave_backdrop.dart';
+import '../widgets/open_catalog_page.dart';
 import '../widgets/sections.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -61,6 +65,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final playing = ref.watch(isPlayingProvider);
     final waveEnabled = ref.watch(settingsProvider.select((s) => s.waveEffectsEnabled));
     final canPop = Navigator.canPop(context);
+    final text = state.query.trim();
+    final externalLink = parseExternalMusicLink(text);
+    final catalogLink = parseMusicCatalogLink(text);
+    final isTextSearch =
+        text.isNotEmpty && text.length <= 250 && !text.contains('://') &&
+        externalLink == null && catalogLink == null;
+    final external = catalogLink != null
+        ? catalogPageUri(catalogLink)
+        : isTextSearch
+            ? spotifySearchUri(text)
+            : null;
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -122,7 +137,35 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                   ],
                 ),
               ),
-              Expanded(child: _body(context, state)),
+              if (external != null || text.isEmpty)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (external != null)
+                          TextButton.icon(
+                            onPressed: () => openCatalogPage(context, external),
+                            icon: const Icon(Icons.open_in_new, size: 15),
+                            label: Text(catalogLink == null
+                                ? 'Buscar no Spotify'
+                                : catalogLink.provider == 'spotify' ? 'Abrir no Spotify' : 'Abrir no Deezer'),
+                          ),
+                        if (isTextSearch || text.isEmpty)
+                          TextButton.icon(
+                            onPressed: () => showExternalMusicMenu(context, text),
+                            icon: const Icon(Icons.open_in_new, size: 15),
+                            label: const Text('Outros serviços'),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              Expanded(child: externalLink == null
+                  ? _body(context, state)
+                  : _ExternalMusicResult(link: externalLink)),
             ],
           ),
         ),
@@ -138,7 +181,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return const _Hint(
         icon: SolarIconsBold.magnifier,
         title: 'O que vamos ouvir?',
-         subtitle: 'Busque por música, artista ou álbum. Você também pode colar um link do Spotify ou Bandcamp.',
+         subtitle: 'Busque por música, artista ou álbum. Você também pode colar um link do Spotify, Deezer ou Bandcamp.',
       );
     }
 
@@ -196,6 +239,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       );
     }
 
+    final deezerTracks = results.tracks.where((track) => track.source == 'deezer').toList();
+    final tracks = results.tracks.where((track) => track.source != 'deezer').toList();
     return CustomScrollView(
       physics: const BouncingScrollPhysics(),
       slivers: [
@@ -206,8 +251,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               children: [for (final a in results.artists) MediaCard(kind: MediaKind.artist, artist: a)],
             ),
           ),
-        if (results.tracks.isNotEmpty)
-          SliverToBoxAdapter(child: TrackListSection(title: 'Faixas', tracks: results.tracks)),
+        if (tracks.isNotEmpty)
+          TrackListSection(title: 'Faixas', tracks: tracks),
+        if (deezerTracks.isNotEmpty)
+          TrackListSection(title: 'Deezer · catálogo', tracks: deezerTracks),
         if (results.albums.isNotEmpty)
           SliverToBoxAdapter(
             child: MediaRail(
@@ -224,6 +271,39 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         const SliverToBoxAdapter(child: SizedBox(height: 170)),
       ],
+    );
+  }
+}
+
+class _ExternalMusicResult extends StatelessWidget {
+  const _ExternalMusicResult({required this.link});
+
+  final ExternalMusicLink link;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = link.provider.label;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Link de $label', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            const Text(
+              'A reprodução abre no serviço original. Este link não entra na fila do resong.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton.tonalIcon(
+              onPressed: () => openCatalogPage(context, link.uri),
+              icon: const Icon(Icons.open_in_new, size: 16),
+              label: Text('Abrir em $label'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

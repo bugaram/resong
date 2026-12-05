@@ -39,6 +39,7 @@ class _DiscordPresenceTileState extends ConsumerState<DiscordPresenceTile> {
   @override
   Widget build(BuildContext context) {
     final status = ref.watch(discordLinkProvider);
+    final desktop = ref.watch(discordPresenceBridgeProvider).usesDesktopIpc;
     final linked = status.valueOrNull == DiscordLinkStatus.linked;
     final available =
         linked || status.valueOrNull == DiscordLinkStatus.disconnected;
@@ -52,9 +53,13 @@ class _DiscordPresenceTileState extends ConsumerState<DiscordPresenceTile> {
                 ? 'Não deu para verificar a conexão.'
                 : !available
                     ? 'Indisponível nesta versão do aplicativo.'
-                    : linked
-                        ? 'Compartilhando a faixa atual enquanto você ouve.'
-                        : 'Conecte sua conta para mostrar no Discord o que está tocando.',
+                    : desktop
+                        ? linked
+                            ? 'Ativado. A faixa aparece quando o Discord Desktop está aberto.'
+                            : 'Mostra o que está tocando pelo Discord Desktop, sem vincular a conta.'
+                        : linked
+                            ? 'Compartilhando a faixa atual enquanto você ouve.'
+                            : 'Conecte sua conta para mostrar no Discord o que está tocando.',
       ),
       trailing: _busy
           ? const SizedBox.square(
@@ -62,7 +67,9 @@ class _DiscordPresenceTileState extends ConsumerState<DiscordPresenceTile> {
           : available
               ? TextButton(
                   onPressed: () => _toggle(status.valueOrNull!),
-                  child: Text(linked ? 'Desconectar' : 'Conectar'),
+                  child: Text(desktop
+                      ? (linked ? 'Desativar' : 'Ativar')
+                      : (linked ? 'Desconectar' : 'Conectar')),
                 )
               : null,
     );

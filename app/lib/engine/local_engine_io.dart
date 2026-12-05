@@ -8,12 +8,15 @@ import '../core/format.dart';
 import 'addon_client.dart';
 import 'audius_client.dart';
 import 'bandcamp_client.dart';
+import 'deezer_client.dart';
 import 'engine_utils.dart';
 import 'local_store.dart';
 import 'lyrics_engine.dart';
 import 'musicbrainz_client.dart';
 import 'soundcloud_client.dart';
 import 'spotify_client.dart';
+import '../core/music_provider_link.dart';
+import '../core/external_music_provider.dart';
 import 'stream_resolver.dart';
 import 'translate_engine.dart';
 import 'ytmusic_client.dart';
@@ -385,6 +388,19 @@ class LocalEngineServer {
       return;
     }
     final limit = (int.tryParse(req.uri.queryParameters['limit'] ?? '') ?? 20).clamp(1, 50);
+    if (parseExternalMusicLink(q) != null) {
+      await _sendJson(req.response, 200, {
+        if (!bitchordMode) 'query': q,
+        'tracks': const [],
+        if (!bitchordMode) ...{
+          'albums': const [],
+          'artists': const [],
+          'playlists': const [],
+          'sources': const {},
+        },
+      });
+      return;
+    }
 
     if (!bitchordMode) {
       final bandcamp = BandcampClient.instance.parseUrl(q);
@@ -401,7 +417,29 @@ class LocalEngineServer {
         });
         return;
       }
-      final spLink = SpotifyClient.instance.parseUrl(q);
+      final catalogLink = parseMusicCatalogLink(q);
+      if (catalogLink?.provider == 'deezer') {
+        final link = catalogLink!;
+        final deezer = DeezerClient.instance;
+        final details = switch (link.kind) {
+          'track' => {'tracks': [if (await deezer.track(link.id) case final track?) track]},
+          'album' => await deezer.album(link.id),
+          'artist' => await deezer.artist(link.id),
+          _ => null,
+        };
+        final tracks = (details?['tracks'] ?? details?['top_tracks']) as List? ?? const [];
+        await _sendJson(req.response, 200, {
+          'query': q,
+          'top': tracks.firstOrNull,
+          'tracks': tracks,
+          'albums': [if (details?['album'] case final album?) album],
+          'artists': [if (details?['artist'] case final artist?) artist],
+          'playlists': const [],
+          'sources': {'deezer': tracks.isNotEmpty || details?['album'] != null || details?['artist'] != null},
+        });
+        return;
+      }
+      final spLink = catalogLink?.provider == 'spotify' ? catalogLink : null;
       if (spLink != null) {
         try {
           if (spLink.kind == 'track') {
@@ -467,12 +505,17 @@ class LocalEngineServer {
       bitchordMode
           ? Future.value(<Map<String, dynamic>>[])
           : AddonClient.instance.searchEnabledAddons(q, limit: limit.clamp(1, 12)).catchError((_) => <Map<String, dynamic>>[]),
+      if (!bitchordMode && DeezerClient.instance.isEnabled)
+        DeezerClient.instance.search(q, limit: limit.clamp(1, 6)),
     ]);
 
     final yt = results[0] as Map<String, dynamic>;
     final scTracks = results[1] as List<Map<String, dynamic>>;
     final auTracks = results[2] as List<Map<String, dynamic>>;
     final addonTracks = results[3] as List<Map<String, dynamic>>;
+    final deezerTracks = results.length > 4
+        ? results[4] as List<Map<String, dynamic>>
+        : const <Map<String, dynamic>>[];
 
     var ytTracks = (yt['tracks'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
     final ytTop = yt['top'] as Map<String, dynamic>?;
@@ -513,7 +556,7 @@ class LocalEngineServer {
     await _sendJson(req.response, 200, {
       'query': q,
       'top': ytTop,
-      'tracks': combined,
+      'tracks': [...combined, ..._dedupeTracks(deezerTracks)],
       'albums': (yt['albums'] as List? ?? const []).take(16).toList(),
       'artists': (yt['artists'] as List? ?? const []).take(12).toList(),
       'playlists': (yt['playlists'] as List? ?? const []).take(12).toList(),
@@ -521,6 +564,7 @@ class LocalEngineServer {
         'ytmusic': ytTracks.isNotEmpty || ytTop != null,
         'soundcloud': scTracks.isNotEmpty,
         'audius': auTracks.isNotEmpty,
+        'deezer': deezerTracks.isNotEmpty,
         'addons': addonTracks.length,
       },
     });
@@ -538,6 +582,8 @@ class LocalEngineServer {
       track = await AudiusClient.instance.track(id.substring(3));
     } else if (id.startsWith('sp:track:')) {
       track = await SpotifyClient.instance.track(id.substring(9));
+    } else if (id.startsWith('dz:track:')) {
+      track = await DeezerClient.instance.track(id.substring(9));
     } else if (id.startsWith('bc:')) {
       final page = BandcampClient.instance.parseUrl('https://${id.substring(3)}');
       if (page != null && page.pathSegments.first == 'track') {
@@ -560,6 +606,8 @@ class LocalEngineServer {
       data = await YtMusicClient.instance.album(id.substring(5));
     } else if (id.startsWith('sp:album:')) {
       data = await SpotifyClient.instance.album(id.substring(9));
+    } else if (id.startsWith('dz:album:')) {
+      data = await DeezerClient.instance.album(id.substring(9));
     } else {
       await _sendJson(res, 400, {'error': 'ID de álbum desconhecido'});
       return;
@@ -584,6 +632,8 @@ class LocalEngineServer {
       data = await YtMusicClient.instance.searchArtistByName(name);
     } else if (id.startsWith('sp:artist:')) {
       data = await SpotifyClient.instance.artist(id.substring(10));
+    } else if (id.startsWith('dz:artist:')) {
+      data = await DeezerClient.instance.artist(id.substring(10));
     } else {
       await _sendJson(res, 400, {'error': 'ID de artista desconhecido'});
       return;
@@ -1435,6 +1485,22 @@ class LocalEngineServer {
         'enabled': AudiusClient.instance.isEnabled,
         'toggleable': true,
       },
+      {
+        'id': 'deezer',
+        'label': 'Deezer',
+        'fixed': true,
+        'allow_downloads': false,
+        'enabled': DeezerClient.instance.isEnabled,
+        'toggleable': true,
+      },
+      {
+        'id': 'spotify',
+        'label': 'Spotify',
+        'fixed': true,
+        'allow_downloads': false,
+        'enabled': true,
+        'toggleable': false,
+      },
     ];
   }
 
@@ -1452,6 +1518,11 @@ class LocalEngineServer {
       final enabled = body['enabled'] is bool ? body['enabled'] as bool : true;
       if (seg[3] == 'audius') {
         await AudiusClient.instance.setEnabled(enabled);
+        await _sendJson(res, 200, {'native_sources': _nativeSourcesList()});
+        return;
+      }
+      if (seg[3] == 'deezer') {
+        await DeezerClient.instance.setEnabled(enabled);
         await _sendJson(res, 200, {'native_sources': _nativeSourcesList()});
         return;
       }

@@ -49,7 +49,8 @@ class Track {
       };
 
   String get artistLine => artists.isEmpty ? 'Desconhecido' : artists.join(', ');
-  bool get canDownload => source != 'bandcamp' && !id.startsWith('bc:');
+  bool get canDownload => source != 'bandcamp' && !id.startsWith('bc:') &&
+      source != 'deezer' && !id.startsWith('dz:');
 }
 
 class AlbumRef {
@@ -513,6 +514,8 @@ class SourcesSnapshot {
     NativeSourceInfo(id: 'ytmusic', label: 'YouTube Music'),
     NativeSourceInfo(id: 'soundcloud', label: 'SoundCloud'),
     NativeSourceInfo(id: 'audius', label: 'Audius', toggleable: true),
+    NativeSourceInfo(id: 'deezer', label: 'Deezer', toggleable: true),
+    NativeSourceInfo(id: 'spotify', label: 'Spotify'),
   ];
 
   final List<AddonSource> sources;

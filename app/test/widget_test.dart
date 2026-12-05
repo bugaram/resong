@@ -184,7 +184,8 @@ void main() {
     await tester.scrollUntilVisible(find.text('Audius'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Audius'), findsOneWidget);
     expect(find.text('Configurar Spotify'), findsNothing);
-    expect(find.text('Spotify'), findsNothing);
+    expect(find.text('Spotify'), findsOneWidget);
+    expect(find.text('Deezer'), findsOneWidget);
     expect(find.text('Apple Music (iTunes)'), findsNothing);
 
     await tester.scrollUntilVisible(find.text('Pasta de downloads'), 250, scrollable: find.byType(Scrollable).first);
@@ -1310,6 +1311,80 @@ void main() {
     expect(find.text('Graves'), findsWidgets);
   });
 
+  testWidgets('Esc volta do menu e da configuração, depois para a aba anterior', (tester) async {
+    SharedPreferences.setMockInitialValues({'resong_wave_effects': false});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        handlerProvider.overrideWithValue(ResongHandler()),
+        homeProvider.overrideWith((ref) async => const HomeFeed()),
+      ],
+      child: MaterialApp(theme: AppTheme.black(), home: const Shell()),
+    ));
+    await tester.pumpAndSettle();
+    final container = ProviderScope.containerOf(tester.element(find.byType(Shell)));
+    await tester.tap(find.text('Buscar'));
+    await tester.pumpAndSettle();
+    expect(container.read(shellTabProvider), 1);
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Configurações'), findsNothing);
+    expect(container.read(shellTabProvider), 1);
+    await tester.tap(find.byTooltip('Conta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Configurações'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(container.read(shellTabProvider), 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(container.read(shellTabProvider), 0);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byType(Shell), findsOneWidget);
+  });
+
+  testWidgets('Lista longa monta só as faixas perto da viewport', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final tracks = List.generate(400, (i) =>
+      Track(id: 'local:$i', source: 'local', title: 'Faixa $i'));
+    var built = 0;
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [handlerProvider.overrideWithValue(ResongHandler())],
+      child: MaterialApp(
+        theme: AppTheme.black(),
+        home: Scaffold(body: CustomScrollView(
+          controller: scroll,
+          slivers: [TrackListSection(title: 'Faixas', tracks: tracks,
+            subtitleOf: (_) { built++; return null; })],
+        )),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Faixa 0'), findsOneWidget);
+    expect(find.text('Faixa 399'), findsNothing);
+    expect(built, lessThan(50));
+    scroll.jumpTo(800);
+    await tester.pumpAndSettle();
+    expect(find.text('Faixa 0'), findsNothing);
+    expect(built, lessThan(100));
+    // SliverList supports variable-height rows and may need to measure an
+    // arbitrary jump. The final item must still be reachable.
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(find.text('Faixa 399'), findsOneWidget);
+  });
+
   testWidgets('Playlist da sidebar abre o detalhe e oferece ações no clique direito', (tester) async {
     SharedPreferences.setMockInitialValues({'resong_wave_effects': false});
     tester.view.physicalSize = const Size(1280, 800);
@@ -1618,7 +1693,8 @@ void main() {
 
     final snap = await Api.instance.sources();
     expect(snap.nativeSources.any((s) => s.id == 'ytmusic'), isTrue);
-    expect(snap.nativeSources.any((s) => s.id == 'spotify'), isFalse);
+    expect(snap.nativeSources.any((s) => s.id == 'spotify'), isTrue);
+    expect(snap.nativeSources.any((s) => s.id == 'deezer' && s.toggleable), isTrue);
   });
 }
 

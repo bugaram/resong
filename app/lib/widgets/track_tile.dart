@@ -7,6 +7,7 @@ import 'package:solar_icons_flutter/solar_icons_flutter.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/music_provider_link.dart';
 import '../core/theme.dart';
 import '../core/video_link.dart';
 import '../screens/detail_screen.dart';
@@ -17,6 +18,7 @@ import '../state/settings.dart';
 import 'artwork.dart';
 import 'artist_link.dart';
 import 'flight.dart';
+import 'open_catalog_page.dart';
 
 class TrackTile extends ConsumerWidget {
   const TrackTile({
@@ -153,7 +155,7 @@ class TrackTile extends ConsumerWidget {
                         const _ExplicitBadge(),
                       ],
                       if (track.source == 'bandcamp' || track.source == 'spotify' ||
-                          track.source == 'audius') ...[
+                          track.source == 'audius' || track.source == 'deezer') ...[
                         const SizedBox(width: 6),
                         _SourceBadge(source: track.source),
                       ],
@@ -264,6 +266,7 @@ class _SourceBadge extends StatelessWidget {
     final colors = context.colors;
     final label = switch (source) {
       'spotify' => 'Spotify',
+      'deezer' => 'Deezer',
       'audius' => 'Audius',
       'bandcamp' => 'Bandcamp · áudio público',
       _ => source,
@@ -355,7 +358,12 @@ abstract final class TrackMenu {
   }) {
     final colors = context.colors;
     final isFav = ref.read(favoritesProvider).any((t) => t.id == track.id);
-    final albumId = track.extra['album_id'];
+    final legacyAlbumId = track.extra['album_id'];
+    final catalogAlbumId = track.extra['catalog_album_id'];
+    final albumId = catalogAlbumId is String && RegExp(r'^dz:album:[1-9][0-9]{0,17}$').hasMatch(catalogAlbumId)
+        ? catalogAlbumId
+        : legacyAlbumId == null ? null : 'ytal:$legacyAlbumId';
+    final catalogUri = musicCatalogTrackUri(track.id);
     final videoLink = parseTrackVideoLink(track);
 
     return showModalBottomSheet<void>(
@@ -387,6 +395,16 @@ abstract final class TrackMenu {
               ),
             ),
             const Divider(indent: 20, endIndent: 20),
+            if (catalogUri != null)
+              _action(
+                sheetContext,
+                icon: Icons.open_in_new,
+                label: track.id.startsWith('sp:') ? 'Abrir no Spotify' : 'Abrir no Deezer',
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  openCatalogPage(context, catalogUri);
+                },
+              ),
             if (videoLink != null)
               _action(
                 sheetContext,
@@ -506,7 +524,7 @@ abstract final class TrackMenu {
                 onTap: () {
                   Navigator.pop(sheetContext);
                   Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => DetailScreen.album('ytal:$albumId')),
+                    MaterialPageRoute<void>(builder: (_) => DetailScreen.album(albumId)),
                   );
                 },
               ),

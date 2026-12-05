@@ -11,6 +11,10 @@ on:
         description: Publicar ou anexar arquivos faltantes após todos os builds
         type: boolean
         default: false
+      analyze_android_size:
+        description: Gerar relatório de tamanho do APK arm64 para Flutter DevTools
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -27,6 +31,7 @@ jobs:
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
       sha: ${{ steps.version.outputs.sha }}
+      split_apks: ${{ steps.version.outputs.split_apks }}
     steps:
       - name: Validate release tag
         id: tag
@@ -47,6 +52,13 @@ jobs:
           version="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9]+)?[[:space:]]*$/\1/p' app/pubspec.yaml)"
           test "v$version" = "$TAG"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # An older tag must not acquire split APKs signed by a different
+          # runner from its already-published universal APK.
+          if grep -q -- '--split-per-abi' .github/workflows/build-android.yml; then
+            echo 'split_apks=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'split_apks=false' >> "$GITHUB_OUTPUT"
+          fi
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.47.9'
@@ -64,6 +76,8 @@ jobs:
     uses: ./.github/workflows/build-android.yml
     with:
       source: ${{ needs.verify.outputs.sha }}
+      analyze_size: ${{ inputs.analyze_android_size || false }}
+      split_apks: ${{ needs.verify.outputs.split_apks == 'true' }}
 
   ios:
     needs: verify
@@ -96,13 +110,18 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Attach all platform packages
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.verify.outputs.tag }}
           SOURCE_SHA: ${{ needs.verify.outputs.sha }}
+          SPLIT_APKS: ${{ needs.verify.outputs.split_apks }}
         run: |
           assets=(resong-android.apk resong-ios-unsigned.ipa resong-linux-x64.deb resong-linux-x64.tar.gz resong-windows-x64.exe)
+          if [[ "$SPLIT_APKS" == true ]]; then
+            assets+=(resong-android-arm64-v8a.apk resong-android-armeabi-v7a.apk resong-android-x86_64.apk)
+          fi
           for name in "${assets[@]}"; do test -s "dist/$name"; done
 
           # Do not publish against a tag moved while the runners were building.
@@ -126,6 +145,25 @@ jobs:
               missing+=("dist/$name")
             fi
           done
+          # If resuming an interrupted upload from a different run, don't mix
+          # APKs signed by different runner keys in the same release.
+          existing_apk="$(jq -r '[.[] | select(test("^resong-android(-arm64-v8a|-armeabi-v7a|-x86_64)?\\.apk$"))] | first // empty' <<< "$existing")"
+          if [[ -n "$existing_apk" ]]; then
+            for path in "${missing[@]}"; do
+              [[ "$path" == *.apk ]] || continue
+              apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+              gh release download "$TAG" --pattern "$existing_apk" --dir "$RUNNER_TEMP/resong-existing"
+              signer() { "$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+              prior="$(signer "$RUNNER_TEMP/resong-existing/$existing_apk")"
+              fresh="$(signer "$path")"
+              if [[ -z "$prior" || "$prior" != "$fresh" ]]; then
+                echo '::error::Os APKs já anexados foram assinados com outra chave. Reutilize os artefatos da execução original.'
+                exit 1
+              fi
+              # All packages in dist were checked to use the same key.
+              break
+            done
+          fi
           if ((${#missing[@]})); then gh release upload "$TAG" "${missing[@]}"; fi
           for name in "${assets[@]}"; do
             gh release view "$TAG" --json assets |

@@ -6,6 +6,12 @@ on:
       source:
         required: true
         type: string
+      analyze_size:
+        type: boolean
+        default: false
+      split_apks:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -38,16 +44,80 @@ jobs:
           flutter pub get
           flutter analyze
 
-      - name: Build APK (release)
+      - name: Build universal APK and APKs by CPU architecture
         working-directory: app
-        run: flutter build apk --release
+        env:
+          SPLIT_APKS: ${{ inputs.split_apks }}
+        run: |
+          flutter build apk --release --tree-shake-icons --split-debug-info=build/apk-symbols/universal
+          mkdir -p ../dist
+          cp build/app/outputs/flutter-apk/app-release.apk ../dist/resong-android.apk
+          if [[ "$SPLIT_APKS" != true ]]; then exit 0; fi
 
-      - name: Prepare artifact
-        run: cp app/build/app/outputs/flutter-apk/app-release.apk resong-android.apk
+          # This is GitHub sideloading, not multiple APKs in the Play Store.
+          # Keep versionCode identical so universal and split APKs can replace each other.
+          env 'ORG_GRADLE_PROJECT_force-version-code-ignoring-abi=true' \
+            flutter build apk --release --tree-shake-icons --split-per-abi --split-debug-info=build/apk-symbols/split
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            cp "build/app/outputs/flutter-apk/app-$abi-release.apk" "../dist/resong-android-$abi.apk"
+          done
 
-      - name: Upload APK
+      - name: Verify APK architectures, version and signing identity
+        shell: bash
+        env:
+          SPLIT_APKS: ${{ inputs.split_apks }}
+        run: |
+          aapt="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          apksigner="${aapt%/*}/apksigner"
+          apk_version() { "$aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)'.*/\1:\2/p"; }
+          apk_signer() { "$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+          apk_abis() { unzip -Z1 "$1" | awk -F/ '$1=="lib" && $3=="libapp.so" {print $2}' | sort -u; }
+          universal=dist/resong-android.apk
+          version="$(apk_version "$universal")"
+          signer="$(apk_signer "$universal")"
+          test -n "$version"
+          test -n "$signer"
+          test "$(apk_abis "$universal")" = "$(printf '%s\n' arm64-v8a armeabi-v7a x86_64 | sort)"
+          if [[ "$SPLIT_APKS" == true ]]; then
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              apk="dist/resong-android-$abi.apk"
+              test "$(apk_abis "$apk")" = "$abi"
+              test "$(apk_version "$apk")" = "$version"
+              test "$(apk_signer "$apk")" = "$signer"
+              test "$(stat -c %s "$apk")" -lt "$(stat -c %s "$universal")"
+            done
+          fi
+          {
+            echo '### Android APK sizes'
+            echo '| APK | Bytes |'
+            echo '| --- | ---: |'
+            for apk in dist/*.apk; do printf '| `%s` | %s |\n' "${apk##*/}" "$(stat -c %s "$apk")"; done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APKs
         uses: actions/upload-artifact@v4
         with:
           name: resong-android
-          path: resong-android.apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      - name: Retain Dart crash symbols in Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-symbols
+          path: app/build/apk-symbols/**/*.symbols
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Profile the arm64 APK size (manual runs)
+        if: inputs.analyze_size
+        working-directory: app
+        run: flutter build apk --release --target-platform=android-arm64 --tree-shake-icons --split-debug-info=build/apk-analysis-symbols --analyze-size
+
+      - name: Upload DevTools size report
+        if: inputs.analyze_size
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-size-report
+          path: ~/.flutter-devtools/*-code-size-analysis_*.json
           if-no-files-found: error

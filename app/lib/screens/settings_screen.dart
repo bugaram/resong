@@ -19,6 +19,7 @@ import '../state/sources.dart';
 import '../state/updater.dart';
 import '../widgets/glass.dart';
 import '../widgets/discord_presence_tile.dart';
+import '../widgets/external_music_menu.dart';
 import 'audio_fx_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -596,7 +597,8 @@ class _SourcesSection extends ConsumerWidget {
                 title: Text(native.label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: colors.textPrimary)),
                 subtitle: Text(
                   switch (native.id) {
-                    'audius' => 'Streaming gratuito • sem autenticação',
+                     'audius' => 'Streaming gratuito • sem autenticação',
+                     'deezer' => 'Catálogo público • áudio correspondente de outras fontes',
                     _ => 'Catálogo aberto • sem autenticação',
                   },
                   style: TextStyle(fontSize: 11.5, color: colors.textSecondary),
@@ -612,9 +614,20 @@ class _SourcesSection extends ConsumerWidget {
                 dense: true,
                 leading: Icon(SolarIconsLinear.musicNote, color: colors.textPrimary, size: 18),
                 title: Text(native.label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: colors.textPrimary)),
-                trailing: Text('Nativa • fixa', style: TextStyle(fontSize: 11.5, color: colors.textTertiary)),
+                subtitle: native.id == 'spotify'
+                    ? const Text('Links públicos e importação de playlists; o áudio vem de outras fontes')
+                    : null,
+                trailing: native.id == 'spotify' ? null : Text('Nativa • fixa', style: TextStyle(fontSize: 11.5, color: colors.textTertiary)),
               ),
           ],
+          Divider(height: 1, indent: 16, endIndent: 16, color: colors.stroke),
+          ListTile(
+            dense: true,
+            leading: const Icon(Icons.open_in_new, size: 18),
+            title: const Text('Outros serviços'),
+            subtitle: const Text('Amazon Music, VK Music, OK.ru e Yandex Music · abrir fora do resong'),
+            onTap: () => showExternalMusicMenu(context, ''),
+          ),
         ],
       ),
     );

@@ -137,11 +137,11 @@ class HomeScreen extends ConsumerWidget {
   }) {
     return [
       if (offlineTracks.isNotEmpty)
-        SliverToBoxAdapter(child: TrackListSection(title: 'Disponível offline', tracks: offlineTracks)),
+        TrackListSection(title: 'Disponível offline', tracks: offlineTracks),
       if (recent.isNotEmpty)
-        SliverToBoxAdapter(child: TrackListSection(title: 'Ouvidos por último', tracks: recent)),
+        TrackListSection(title: 'Ouvidos por último', tracks: recent),
       if (favorites.isNotEmpty)
-        SliverToBoxAdapter(child: TrackListSection(title: 'Curtidas', tracks: favorites)),
+        TrackListSection(title: 'Curtidas', tracks: favorites),
       if (playlists.isNotEmpty)
         SliverToBoxAdapter(
           child: MediaRail(
@@ -158,7 +158,7 @@ class HomeScreen extends ConsumerWidget {
       if (section.isEmpty) continue;
       var albumLabelDone = false;
       if (section.tracks.isNotEmpty) {
-        out.add(SliverToBoxAdapter(child: TrackListSection(title: section.title, tracks: section.tracks)));
+        out.add(TrackListSection(title: section.title, tracks: section.tracks));
       }
       if (section.albums.isNotEmpty) {
         out.add(SliverToBoxAdapter(
@@ -189,7 +189,7 @@ class HomeScreen extends ConsumerWidget {
       }
     }
     if (home.recent.isNotEmpty) {
-      out.add(SliverToBoxAdapter(child: TrackListSection(title: 'Ouvidos por último', tracks: home.recent)));
+      out.add(TrackListSection(title: 'Ouvidos por último', tracks: home.recent));
     }
     if (home.playlists.isNotEmpty) {
       out.add(SliverToBoxAdapter(

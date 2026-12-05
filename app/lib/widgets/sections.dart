@@ -145,8 +145,8 @@ class MediaCard extends ConsumerWidget {
 
 enum MediaKind { album, artist, playlist }
 
-/// Lista vertical simples com título de seção.
-class TrackListSection extends ConsumerWidget {
+/// Lista nativa de slivers: só constrói posições perto da área visível.
+class TrackListSection extends StatelessWidget {
   const TrackListSection({super.key, required this.title, required this.tracks, this.showNumbers = false, this.subtitleOf});
 
   final String title;
@@ -155,20 +155,22 @@ class TrackListSection extends ConsumerWidget {
   final String? Function(Track track)? subtitleOf;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    if (tracks.isEmpty) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(title),
-        for (var i = 0; i < tracks.length; i++)
-          TrackTile(
+  Widget build(BuildContext context) {
+    if (tracks.isEmpty) return const SliverToBoxAdapter();
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(child: SectionHeader(title)),
+        SliverList.builder(
+          itemCount: tracks.length,
+          itemBuilder: (_, i) => TrackTile(
+            key: ValueKey((i, tracks[i].id)),
             track: tracks[i],
             queue: tracks,
             index: i,
             number: showNumbers ? i + 1 : null,
             subtitle: subtitleOf?.call(tracks[i]),
           ),
+        ),
       ],
     );
   }
