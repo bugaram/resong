@@ -73,7 +73,13 @@ jobs:
           apksigner="${aapt%/*}/apksigner"
           [[ -x "$aapt" && -x "$apksigner" ]] || fail 'Android SDK: aapt ou apksigner não encontrado'
           apk_version() { "$aapt" dump badging "$1" | sed -n "s/^package: name='\([^']*\)' versionCode='\([^']*\)'.*/\1:\2/p"; }
-          apk_signer() { "$apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'; }
+          # Build-tools 36 prints "Signer #1"; 37 prints e.g. "V2 Signer:".
+          # Compare all APK signer hashes, excluding any separate Source Stamp.
+          apk_signer() {
+            "$apksigner" verify --print-certs "$1" |
+              sed -nE 's/^(V[0-9]+(\.[0-9]+)? )?Signer.* certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\3/p' |
+              sort -u
+          }
           apk_abis() { unzip -Z1 "$1" | awk -F/ '$1=="lib" && $3=="libapp.so" {print $2}' | sort -u; }
           universal=dist/resong-android.apk
           [[ -s "$universal" ]] || fail "$universal ausente ou vazio"
