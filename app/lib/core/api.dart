@@ -2,6 +2,7 @@
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'discography.dart';
 import 'format.dart';
 import 'models.dart';
 
@@ -91,8 +92,25 @@ class Api {
   Future<ArtistDetail> artist(String id) async =>
       ArtistDetail.fromJson(await _get('/api/artist/${Uri.encodeComponent(id)}'));
 
-  Future<PlaylistDetail> playlistRef(String id) async =>
-      PlaylistDetail.fromJson(await _get('/api/playlist-ref/${Uri.encodeComponent(id)}'));
+  Future<List<DiscographyArtist>> discographyArtists(String name) async {
+    final data = await _get('/api/discography/artists', {'name': name});
+    return ((data['artists'] as List?) ?? const []).whereType<Map>()
+        .map(DiscographyArtist.fromJson).whereType<DiscographyArtist>().toList();
+  }
+
+  Future<DiscographyPage> discography(String id, {int offset = 0}) async =>
+      DiscographyPage.fromJson(await _get('/api/discography/${Uri.encodeComponent(id)}', {'offset': offset}));
+
+  Future<PlaylistDetail> playlistRef(String id, {bool importAll = false}) async {
+    final path = '/api/playlist-ref/${Uri.encodeComponent(id)}';
+    if (!importAll) return PlaylistDetail.fromJson(await _get(path));
+    final response = await _dio.get<Map<String, dynamic>>(
+      path,
+      queryParameters: {'import_all': '1'},
+      options: Options(receiveTimeout: const Duration(minutes: 3)),
+    );
+    return PlaylistDetail.fromJson(response.data ?? const {});
+  }
 
   Future<Lyrics?> lyrics({
     String? track,
@@ -252,8 +270,12 @@ class Api {
         .toList();
   }
 
-  Future<PlaylistRecord> createPlaylist(String name, {String description = ''}) async {
-    final data = await _send('POST', '/api/playlists', {'name': name, 'description': description});
+  Future<PlaylistRecord> createPlaylist(String name, {String description = '', List<Track> tracks = const []}) async {
+    final data = await _send('POST', '/api/playlists', {
+      'name': name,
+      'description': description,
+      if (tracks.isNotEmpty) 'tracks': tracks.map((t) => t.toJson()).toList(),
+    });
     return PlaylistRecord.fromJson((data['playlist'] as Map).cast<String, dynamic>());
   }
 
@@ -328,24 +350,6 @@ class Api {
 
   Future<void> deleteSource(String id) =>
       _send('DELETE', '/api/sources/${Uri.encodeComponent(id)}');
-
-  Future<List<NativeSourceInfo>> configureSpotify({
-    bool? enabled,
-    String? clientId,
-    String? clientSecret,
-    bool clearCredentials = false,
-  }) async {
-    final data = await _send('PUT', '/api/sources/spotify', {
-      if (enabled != null) 'enabled': enabled,
-      if (clientId != null) 'client_id': clientId,
-      if (clientSecret != null) 'client_secret': clientSecret,
-      if (clearCredentials) 'clear_credentials': true,
-    });
-    final list = (data['native_sources'] as List? ?? const [])
-        .map((e) => NativeSourceInfo.fromJson((e as Map).cast<String, dynamic>()))
-        .toList();
-    return list;
-  }
 
   Future<List<NativeSourceInfo>> setNativeSourceEnabled(String id, bool enabled) async {
     final data = await _send(

@@ -138,7 +138,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return const _Hint(
         icon: SolarIconsBold.magnifier,
         title: 'O que vamos ouvir?',
-        subtitle: 'Busque por música, artista, álbum, playlist ou link do Spotify.',
+         subtitle: 'Busque por música, artista ou álbum. Você também pode colar um link do Spotify ou Bandcamp.',
       );
     }
 
@@ -181,6 +181,14 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
 
     if (results.isEmpty) {
+      final host = Uri.tryParse(query)?.host ?? '';
+      if (host.endsWith('.bandcamp.com')) {
+        return const _Hint(
+          icon: SolarIconsBold.musicNote,
+          title: 'Áudio público não disponível',
+          subtitle: 'Não deu para carregar o áudio desse link. Tente outra faixa ou abra a página original no Bandcamp.',
+        );
+      }
       return _Hint(
         icon: SolarIconsBold.closeCircle,
         title: 'Nada encontrado',

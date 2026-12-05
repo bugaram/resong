@@ -1,0 +1,36 @@
+{
+  "project": {
+    "id": "resong",
+    "name": "resong",
+    "owner": "bugaram",
+    "repoUrl": "https://github.com/bugaram/resong",
+    "tagline": "Player de música local-first",
+    "description": "Player de música em Flutter com motor local embutido em Dart.",
+    "primaryLanguage": "Dart",
+    "stack": ["Flutter", "Dart", "Riverpod"],
+    "topics": ["música", "desktop", "mobile", "local-first"],
+    "license": "MIT",
+    "version": "v0.2.2",
+    "status": "stable",
+    "customTheme": {
+      "mode": "dark",
+      "canvas": "#10091D",
+      "surface": "#1A102D",
+      "surface2": "#2A1946",
+      "accent": "#9B76FF",
+      "accent2": "#CBB4FF",
+      "text": "#F7F1FF",
+      "muted": "#CCBCE6",
+      "ok": "#DBC9FF",
+      "warn": "#AD87FF",
+      "err": "#8A5DE6",
+      "pattern": "dots",
+      "radius": 20
+    },
+    "terminalLines": [
+      {"type": "cmd", "text": "flutter run"},
+      {"type": "ok", "text": "Motor local em Dart"},
+      {"type": "info", "text": "Windows · Linux · Android · iOS"}
+    ]
+  }
+}

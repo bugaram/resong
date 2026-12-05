@@ -1,6 +1,7 @@
 // language: Dart, file: lib/engine/stream_resolver.dart, target: mobile + desktop, runtime: resong engine
 import 'addon_client.dart';
 import 'audius_client.dart';
+import 'bandcamp_client.dart';
 import 'engine_utils.dart';
 import 'local_store.dart';
 import 'soundcloud_client.dart';
@@ -34,6 +35,7 @@ class StreamResolver {
     if (id.startsWith('sc:')) return (source: 'sc', rest: id.substring(3));
     if (id.startsWith('sp:')) return (source: 'sp', rest: id.substring(3));
     if (id.startsWith('au:')) return (source: 'au', rest: id.substring(3));
+    if (id.startsWith('bc:')) return (source: 'bc', rest: id);
     throw ResolveException('ID de faixa desconhecido: $id', status: 400);
   }
 
@@ -81,6 +83,19 @@ class StreamResolver {
   }) async {
     final parsed = _parseId(id);
     final needDownload = forDownload || progressive;
+
+    if (parsed.source == 'bc') {
+      if (needDownload) {
+        throw ResolveException(
+          'Downloads do Bandcamp não são suportados',
+          status: 403,
+          code: 'download_disabled',
+        );
+      }
+      final stream = await BandcampClient.instance.resolveStream(parsed.rest);
+      if (stream != null) return stream;
+      throw ResolveException('Áudio público do Bandcamp indisponível');
+    }
 
     if (parsed.source == 'addon') {
       final addon = AddonClient.instance.parseAddonTrackId(id);

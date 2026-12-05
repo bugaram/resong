@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/api.dart';
 import '../core/local_image.dart';
 import '../core/models.dart';
+import '../core/recommendations.dart';
 import 'library.dart';
 import 'providers.dart';
 import 'settings.dart';
@@ -233,28 +234,6 @@ final scrobbleBinderProvider = Provider<void>((ref) {
     });
   };
 
-  handler.onNeedMoreTracks = (seed, existingIds) async {
-    try {
-      final baseArtist = seed.artists.isNotEmpty ? seed.artists.first : '';
-      final seedText = '$baseArtist ${seed.title}'.trim();
-      final suggestions = await Api.instance.suggest(seedText);
-      final query = suggestions.isNotEmpty
-          ? suggestions.firstWhere(
-              (s) => s.toLowerCase() != seed.title.toLowerCase(),
-              orElse: () => suggestions.first,
-            )
-          : (baseArtist.isNotEmpty ? baseArtist : seed.title);
-      final res = await Api.instance.search(query, limit: 14);
-      final picked = res.tracks.where((t) => !existingIds.contains(t.id)).take(5).toList();
-      if (picked.isNotEmpty) return picked;
-      if (baseArtist.isNotEmpty) {
-        final fallback = await Api.instance.search(baseArtist, limit: 12);
-        return fallback.tracks.where((t) => !existingIds.contains(t.id)).take(5).toList();
-      }
-    } catch (_) {}
-    return const [];
-  };
-
   final recent = ref.watch(recentProvider);
   if (recent.isNotEmpty) {
     Future.microtask(() => ref.read(scrobblesProvider.notifier).seedFromRecentIfEmpty(recent));
@@ -267,21 +246,30 @@ final quickPicksProvider = FutureProvider<List<Track>>((ref) async {
   final recent = ref.watch(recentProvider);
   final favorites = ref.watch(favoritesProvider);
 
-  final topArtists = computeTopArtists(scrobbles, limit: 3);
-  String? seedQuery;
-  if (topArtists.isNotEmpty) {
-    seedQuery = topArtists.first.name;
-  } else if (favorites.isNotEmpty && favorites.first.artists.isNotEmpty) {
-    seedQuery = favorites.first.artists.first;
-  } else if (recent.isNotEmpty && recent.first.artists.isNotEmpty) {
-    seedQuery = recent.first.artists.first;
+  final seeds = <String, String>{};
+  for (final artist in [
+    for (final item in computeTopArtists(scrobbles, limit: 8)) item.name,
+    for (final track in [...favorites, ...recent]) ...track.artists,
+  ]) {
+    final key = recommendationArtist(artist);
+    if (key != null) seeds.putIfAbsent(key, () => artist);
+    if (seeds.length == 3) break;
   }
-  if (seedQuery == null || seedQuery.isEmpty) return const [];
-
-  final seen = {for (final e in scrobbles) e.track.id};
-  final res = await Api.instance.search(seedQuery, limit: 12);
-  final fresh = res.tracks.where((t) => !seen.contains(t.id)).take(6).toList();
-  return fresh.isNotEmpty ? fresh : res.tracks.take(6).toList();
+  if (seeds.isEmpty) return const [];
+  final heard = [for (final e in scrobbles) e.track, ...recent, ...favorites];
+  final groups = await Future.wait(seeds.values.map((artist) async {
+    try {
+      final res = await Api.instance.search(artist, limit: 24);
+      return selectRecommendations(res.tracks, exclude: heard, artists: [artist]);
+    } catch (_) {
+      return <Track>[];
+    }
+  }));
+  return selectRecommendations([
+    for (var i = 0; i < 6; i++)
+      for (final group in groups)
+        if (i < group.length) group[i],
+  ], exclude: heard);
 });
 
 List<ArtistStat> computeTopArtists(List<ScrobbleEntry> entries, {int limit = 6}) {

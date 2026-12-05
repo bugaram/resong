@@ -8,6 +8,7 @@ import 'package:solar_icons_flutter/solar_icons_flutter.dart';
 
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/palette.dart';
 import '../core/theme.dart';
 import '../state/audio_fx.dart';
 import '../state/library.dart';
@@ -68,6 +69,13 @@ class _ShellState extends ConsumerState<Shell> {
     _go(2);
   }
 
+  void _openPlaylist(String id) {
+    _goLibrarySubTab(1);
+    _navKeys[2].currentState?.push(
+      MaterialPageRoute<void>(builder: (_) => LocalPlaylistScreen(id: id)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final index = ref.watch(shellTabProvider);
@@ -109,6 +117,7 @@ class _ShellState extends ConsumerState<Shell> {
                               setState(() => _libraryExpanded = !_libraryExpanded),
                           onChanged: _go,
                           onSelectLibrarySub: _goLibrarySubTab,
+                          onOpenPlaylist: _openPlaylist,
                         ),
                         Expanded(
                           child: Column(
@@ -166,7 +175,7 @@ class _ShellState extends ConsumerState<Shell> {
                             const SizedBox(height: 6),
                             _GlassNavPill(
                               index: index,
-                              tint: palette.backdropFor(colors.isDark),
+                              tint: _navigationSurface(palette, colors),
                               accent: palette.accentFor(colors.isDark),
                               onChanged: _go,
                             ),
@@ -181,6 +190,9 @@ class _ShellState extends ConsumerState<Shell> {
     );
   }
 }
+
+Color _navigationSurface(ArtworkPalette palette, ThemeColors colors) =>
+    Color.lerp(colors.bg, palette.backdropFor(colors.isDark), colors.isDark ? 0.82 : 0.45)!;
 
 class _TabNavigator extends StatelessWidget {
   const _TabNavigator({required this.navigatorKey, required this.root});
@@ -332,6 +344,7 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
     required this.onToggleLibraryExpanded,
     required this.onChanged,
     required this.onSelectLibrarySub,
+    required this.onOpenPlaylist,
   });
 
   final int index;
@@ -342,6 +355,7 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
   final VoidCallback onToggleLibraryExpanded;
   final ValueChanged<int> onChanged;
   final ValueChanged<int> onSelectLibrarySub;
+  final ValueChanged<String> onOpenPlaylist;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -349,39 +363,36 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
     final palette = ref.watch(currentPaletteProvider);
     final playlists = ref.watch(playlistsProvider);
     final playlistCovers = ref.watch(playlistCoversProvider);
-    // A casca acompanha a capa: sem fundo fixo, o "pretão" some no desktop.
-    final sidebarBg = Color.lerp(
-      palette.backdropFor(colors.isDark),
-      colors.bgElevated,
-      colors.isDark ? 0.30 : 0.45,
-    )!;
-
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
+      duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
       width: collapsed ? 60 : 210,
       decoration: BoxDecoration(
-        color: sidebarBg,
+        color: _navigationSurface(palette, colors),
         border: Border(right: BorderSide(color: colors.stroke, width: 1)),
       ),
-      child: Column(
+      child: LayoutBuilder(builder: (context, constraints) {
+        final compact = collapsed || constraints.maxWidth < 160;
+        return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Cabeçalho discreto: recolher barra lateral + marca limpa
           SizedBox(
             height: 44,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               child: Row(
                 children: [
-                  IconButton(
-                    tooltip: collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral',
-                    visualDensity: VisualDensity.compact,
-                    iconSize: 17,
-                    icon: Icon(SolarIconsLinear.sidebarMinimalistic, color: colors.textSecondary),
-                    onPressed: onToggleCollapsed,
+                  SizedBox(
+                    width: 43,
+                    child: IconButton(
+                      tooltip: collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral',
+                      iconSize: 17,
+                      icon: Icon(SolarIconsLinear.sidebarMinimalistic, color: colors.textSecondary),
+                      onPressed: onToggleCollapsed,
+                    ),
                   ),
-                  if (!collapsed) ...[
+                  if (!compact) ...[
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
@@ -410,25 +421,25 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
                   label: 'Início',
                   icon: SolarIconsLinear.homeSmile,
                   activeIcon: SolarIconsBold.homeSmile,
-                  active: index == 0,
-                  collapsed: collapsed,
+                   active: index == 0,
+                   collapsed: compact,
                   onTap: () => onChanged(0),
                 ),
                 _SonoraNavRow(
                   label: 'Buscar',
                   icon: SolarIconsLinear.magnifier,
                   activeIcon: SolarIconsBold.magnifier,
-                  active: index == 1,
-                  collapsed: collapsed,
+                   active: index == 1,
+                   collapsed: compact,
                   onTap: () => onChanged(1),
                 ),
                 _SonoraNavRow(
                   label: 'Sua Biblioteca',
                   icon: SolarIconsLinear.library,
                   activeIcon: SolarIconsBold.library,
-                  active: index == 2 && collapsed,
-                  collapsed: collapsed,
-                  trailing: collapsed
+                   active: index == 2 && compact,
+                   collapsed: compact,
+                   trailing: compact
                       ? null
                       : InkWell(
                           borderRadius: BorderRadius.circular(6),
@@ -446,7 +457,7 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
                         ),
                   onTap: () => onChanged(2),
                 ),
-                if (!collapsed && libraryExpanded) ...[
+                 if (!compact && libraryExpanded) ...[
                   _SonoraSubNavRow(
                     label: 'Favoritos',
                     active: index == 2 && librarySubIndex == 0,
@@ -469,7 +480,7 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
                   ),
                 ],
 
-                if (!collapsed && playlists.isNotEmpty) ...[
+                 if (!compact && playlists.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     child: Divider(height: 1, color: colors.stroke),
@@ -477,7 +488,7 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 0, 10, 6),
                     child: Text(
-                      'FIXADOS',
+                      'PLAYLISTS',
                       style: GoogleFonts.inter(
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
@@ -486,46 +497,40 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  for (final p in playlists.take(8))
+                  for (final p in playlists)
                     InkWell(
+                      key: ValueKey('sidebar-playlist:${p.id}'),
                       borderRadius: BorderRadius.circular(8),
-                      onTap: () => onSelectLibrarySub(1),
+                      onTap: () => onOpenPlaylist(p.id),
+                      onSecondaryTapDown: (details) =>
+                          showPlaylistContextMenu(context, ref, p, details.globalPosition),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                         child: Row(
                           children: [
                             Artwork(
                               url: p.artwork,
                               localBytes: playlistCovers[p.id],
-                              size: 30,
+                              size: 25,
                               radius: 6,
                               tone: colors.textSecondary,
                               icon: SolarIconsLinear.playlist,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    p.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w500,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Playlist · ${p.trackCount}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 11, color: colors.textTertiary),
-                                  ),
-                                ],
+                              child: Text(
+                                p.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.inter(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: colors.textPrimary,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 6),
+                            Text('${p.trackCount}', style: TextStyle(fontSize: 11, color: colors.textSecondary)),
                           ],
                         ),
                       ),
@@ -535,7 +540,8 @@ class _SonoraDesktopSidebar extends ConsumerWidget {
             ),
           ),
         ],
-      ),
+        );
+      }),
     );
   }
 }
@@ -758,23 +764,12 @@ class _DesktopTopUtilityRow extends ConsumerWidget {
     final initial = identity.name.trim().isEmpty
         ? 'O'
         : identity.name.trim().characters.first.toUpperCase();
-    final tintStart = Color.lerp(
-      palette.backdropFor(colors.isDark),
-      colors.bg,
-      colors.isDark ? 0.40 : 0.28,
-    )!;
-    final tintEnd = Color.lerp(tintStart, colors.bg, 0.55)!;
-
     return AnimatedContainer(
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
       height: 46,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [tintStart, tintEnd],
-        ),
+        color: _navigationSurface(palette, colors),
         border: Border(
           bottom: BorderSide(color: colors.stroke.withValues(alpha: 0.65), width: 1),
         ),
@@ -856,24 +851,13 @@ class _DesktopNowPlayingBar extends ConsumerWidget {
     ref.watch(playerModeProvider);
     final isFav = ref.watch(favoritesProvider.select((favs) => favs.any((t) => t.id == track.id)));
     final fxActive = ref.watch(audioFxProvider.select((f) => f.hasActiveEffects));
-    final barBg = Color.lerp(
-      palette.secondaryFor(colors.isDark),
-      colors.bgElevated,
-      colors.isDark ? 0.34 : 0.52,
-    )!;
-    final barTint = Color.lerp(palette.backdropFor(colors.isDark), barBg, 0.38)!;
-
     return AnimatedContainer(
       duration: const Duration(milliseconds: 420),
       curve: Curves.easeOutCubic,
       height: 66,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [barTint, barBg],
-        ),
+        color: _navigationSurface(palette, colors),
         border: Border(
           top: BorderSide(color: colors.stroke.withValues(alpha: 0.70), width: 1),
         ),

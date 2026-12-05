@@ -8,6 +8,7 @@ import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/video_link.dart';
 import '../screens/detail_screen.dart';
 import '../screens/player_screen.dart';
 import '../state/library.dart';
@@ -151,7 +152,7 @@ class TrackTile extends ConsumerWidget {
                         const SizedBox(width: 6),
                         const _ExplicitBadge(),
                       ],
-                      if (track.source == 'spotify' ||
+                      if (track.source == 'bandcamp' || track.source == 'spotify' ||
                           track.source == 'audius') ...[
                         const SizedBox(width: 6),
                         _SourceBadge(source: track.source),
@@ -264,6 +265,7 @@ class _SourceBadge extends StatelessWidget {
     final label = switch (source) {
       'spotify' => 'Spotify',
       'audius' => 'Audius',
+      'bandcamp' => 'Bandcamp · áudio público',
       _ => source,
     };
     return Container(
@@ -342,7 +344,7 @@ class _InlineDownloadProgress extends StatelessWidget {
   }
 }
 
-/// Ações de long-press / menu "...": favoritar, baixar, playlist, ir pro álbum/artista.
+/// Ações de long-press / menu "...": favoritos, downloads, vídeo e navegação.
 abstract final class TrackMenu {
   static Future<void> open(
     BuildContext context,
@@ -354,14 +356,16 @@ abstract final class TrackMenu {
     final colors = context.colors;
     final isFav = ref.read(favoritesProvider).any((t) => t.id == track.id);
     final albumId = track.extra['album_id'];
+    final videoLink = parseTrackVideoLink(track);
 
     return showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       backgroundColor: colors.bgElevated,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
@@ -383,6 +387,16 @@ abstract final class TrackMenu {
               ),
             ),
             const Divider(indent: 20, endIndent: 20),
+            if (videoLink != null)
+              _action(
+                sheetContext,
+                icon: Icons.ondemand_video_outlined,
+                label: videoLink.label,
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  openTrackVideo(context, track);
+                },
+              ),
             _action(
               sheetContext,
               icon: isFav ? SolarIconsBold.heart : SolarIconsLinear.heart,
@@ -393,7 +407,7 @@ abstract final class TrackMenu {
                 onChanged?.call();
               },
             ),
-            Consumer(
+            if (track.canDownload) Consumer(
               builder: (menuContext, menuRef, _) {
                 final dl = menuRef.watch(
                   downloadsProvider.select((list) {

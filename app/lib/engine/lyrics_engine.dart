@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import 'addon_client.dart';
 import 'engine_utils.dart';
+import 'genius_lyrics_client.dart';
 import 'spotify_client.dart';
 import 'ytmusic_client.dart';
 
@@ -53,6 +54,7 @@ class _ScoredLyrics {
 class LyricsEngine {
   LyricsEngine._();
   static final LyricsEngine instance = LyricsEngine._();
+  final _genius = GeniusLyricsClient();
 
   static const _sourcePriority = {
     'lyricsplus': 4,
@@ -99,7 +101,8 @@ class LyricsEngine {
   }
 
   bool _isTruncated(String? plain, String? synced, int? durationSec) {
-    final body = (plain ?? synced ?? '').trim();
+    final plainBody = plain?.trim() ?? '';
+    final body = plainBody.isNotEmpty ? plainBody : (synced ?? '').trim();
     if (body.isEmpty) return true;
     if (RegExp(r'(\.\.\.\s*(?:lyrics\s+are\s+truncated|truncated|\[\.\.\.\])|incomplete\s+lyrics|\*\*\*\*\*|not\s+all\s+lyrics)',
             caseSensitive: false)
@@ -192,7 +195,7 @@ class LyricsEngine {
         ? (queryDurationSec != null && queryDurationSec > cand.durationSec! ? queryDurationSec : cand.durationSec)
         : queryDurationSec;
     if (_hasDriftAnomaly(cand.synced, effDur)) score -= 50;
-    if (_isTruncated(cand.plain, cand.synced, effDur)) score -= 500;
+    if (_isTruncated(cand.plain, cand.synced, effDur)) return null;
 
     return _ScoredLyrics(
       candidate: cand,
@@ -674,6 +677,10 @@ class LyricsEngine {
     String? isrc,
     String? spId,
   }) async {
+    // Unlike provider search hints, Genius verification must retain edition
+    // qualifiers (live, acoustic, etc.) from the original track metadata.
+    var geniusTrack = track;
+    var geniusArtist = artist;
     final extracted = extractCleanTrack(track, artist);
     var cleanTrack = extracted.track.isNotEmpty ? extracted.track : cleanMusicQuery(track);
     if (cleanTrack.isEmpty) cleanTrack = track.trim();
@@ -688,36 +695,19 @@ class LyricsEngine {
       if (spTrack != null) {
         hasSpotifyMeta = true;
         cleanTrack = spTrack['title'] as String? ?? cleanTrack;
+        geniusTrack = spTrack['title'] as String? ?? geniusTrack;
         final aList = (spTrack['artists'] as List?)?.cast<String>() ?? const [];
         if (aList.isNotEmpty) cleanArtist = aList.first;
+        if (aList.isNotEmpty) geniusArtist = aList.join(' & ');
         effectiveAlbum ??= spTrack['album'] as String?;
         final dMs = (spTrack['duration_ms'] as num?)?.toInt();
         if (dMs != null) effectiveDur = (dMs / 1000).round();
         effectiveIsrc ??= (spTrack['extra'] as Map?)?['isrc'] as String?;
       }
-    } else if (SpotifyClient.instance.isEnabled && cleanTrack.isNotEmpty) {
-      final q = [cleanTrack, if (cleanArtist != null) cleanArtist].join(' ').trim();
-      final sp = await SpotifyClient.instance.search(q, limit: 3);
-      for (final t in sp['tracks'] ?? const []) {
-        final tTitle = t['title'] as String? ?? '';
-        final tArtists = (t['artists'] as List?)?.cast<String>() ?? const [];
-        final extT = extractCleanTrack(tTitle, tArtists.firstOrNull);
-        if (tokenSimilarity(cleanTrack, extT.track.isNotEmpty ? extT.track : tTitle) < 0.72) continue;
-        if (cleanArtist != null && !tArtists.any((a) => tokenSimilarity(cleanArtist!, cleanArtistName(a)) >= 0.55)) continue;
-        hasSpotifyMeta = true;
-        spId = t['id'] as String?;
-        cleanTrack = extT.track.isNotEmpty ? extT.track : tTitle;
-        if (tArtists.isNotEmpty) cleanArtist = tArtists.first;
-        effectiveAlbum ??= t['album'] as String?;
-        final dMs = (t['duration_ms'] as num?)?.toInt();
-        if (dMs != null) effectiveDur = (dMs / 1000).round();
-        effectiveIsrc ??= (t['extra'] as Map?)?['isrc'] as String?;
-        break;
-      }
     }
 
     final durBucket = effectiveDur != null ? (effectiveDur / 5).round().toString() : '';
-    final cacheKey = 'lyrics:v5:$cleanTrack|${cleanArtist ?? ''}|${effectiveAlbum ?? ''}|${effectiveIsrc ?? ''}|$durBucket';
+    var cacheKey = 'lyrics:v6:$cleanTrack|${cleanArtist ?? ''}|${effectiveAlbum ?? ''}|${effectiveIsrc ?? ''}|$durBucket';
     final cached = engineCache.get<Map<String, dynamic>>(cacheKey);
     if (cached != null) return cached;
 
@@ -777,7 +767,22 @@ class LyricsEngine {
         requireStrongMeta: true,
       );
     }
-    if (ranked.isEmpty) return null;
+    if (ranked.isEmpty) {
+      // Separate from the normalized cache so one recording's plain lyrics
+      // cannot leak across editions or suppress a later synchronized match.
+      cacheKey = 'lyrics:genius:v1:${jsonEncode([geniusTrack, geniusArtist, effectiveDur])}';
+      final cachedGenius = engineCache.get<Map<String, dynamic>>(cacheKey);
+      if (cachedGenius != null) return cachedGenius;
+      final plain = await _genius.getPlainLyrics(track: geniusTrack, artist: geniusArtist);
+      if (plain == null) return null;
+      ranked = _rank(
+        [_LyricsCandidate(plain: plain, source: 'genius')],
+        queryTrack: geniusTrack,
+        queryArtist: geniusArtist,
+        queryDurationSec: effectiveDur,
+      );
+      if (ranked.isEmpty) return null;
+    }
 
     final winner = ranked.first;
     var richLines = winner.candidate.richLines;

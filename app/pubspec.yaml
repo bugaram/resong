@@ -1,5 +1,5 @@
 name: resong
-description: resong — ouça, baixe, salve. Streaming leve com YT Music, SoundCloud e catálogo Spotify.
+description: resong — ouça, baixe, salve. Streaming leve com YT Music, SoundCloud e Audius.
 publish_to: "none"
 version: 0.2.2+4
 environment:
@@ -10,6 +10,7 @@ dependencies:
     sdk: flutter
   flutter_riverpod: ^2.6.1
   dio: ^5.7.0
+  html: ^0.15.7
   just_audio: ^0.10.3
   just_audio_media_kit: ^2.1.0
   media_kit_libs_windows_audio: ^1.0.9

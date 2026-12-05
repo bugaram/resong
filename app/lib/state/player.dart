@@ -10,6 +10,7 @@ import 'package:just_audio/just_audio.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
+import '../core/recommendations.dart';
 import 'audio_fx.dart';
 import 'audio_fx_bridge_stub.dart' if (dart.library.js_interop) 'audio_fx_bridge_web.dart';
 
@@ -874,16 +875,22 @@ class ResongHandler extends BaseAudioHandler {
     if (_fetchingMore || tracks.isEmpty) return false;
     _fetchingMore = true;
     try {
-      final seed = tracks.last;
+      final seed = currentTrack ?? tracks.last;
+      final generation = _loadGeneration;
       final existing = {for (final t in tracks) t.id};
-      final List<Track> candidates;
+      final List<Track> results;
       if (onNeedMoreTracks != null) {
-        candidates = await onNeedMoreTracks!(seed, existing);
+        results = await onNeedMoreTracks!(seed, existing);
       } else {
-        final query = seed.artists.isNotEmpty ? seed.artists.first : seed.title;
-        final res = await Api.instance.search(query, limit: 12);
-        candidates = res.tracks.where((t) => !existing.contains(t.id)).take(5).toList();
+        final query = seed.artists.where((a) => recommendationArtist(a) != null).firstOrNull;
+        if (query == null) return false;
+        final res = await Api.instance.search(query, limit: 24);
+        results = res.tracks;
       }
+      if (generation != _loadGeneration) return false;
+      final candidates = selectRecommendations(
+        results, exclude: tracks, artists: seed.artists, limit: 5,
+      );
       if (candidates.isEmpty) return false;
       final prevLen = tracks.length;
       tracks.addAll(candidates);

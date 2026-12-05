@@ -18,6 +18,7 @@ import '../state/settings.dart';
 import '../state/sources.dart';
 import '../state/updater.dart';
 import '../widgets/glass.dart';
+import '../widgets/discord_presence_tile.dart';
 import 'audio_fx_sheet.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -46,6 +47,7 @@ class SettingsScreen extends ConsumerWidget {
     final downloadsCount = downloadsList.length;
     final downloadsBytes = downloadsList.fold<int>(0, (sum, d) => sum + (d.fileSize ?? 0));
     final scrobblesCount = ref.watch(scrobblesProvider).length;
+    final installedVersion = ref.watch(installedVersionProvider).valueOrNull;
 
     return Scaffold(
       backgroundColor: bg,
@@ -380,6 +382,12 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+                const SliverToBoxAdapter(
+                  child: _SettingsSection(
+                    title: 'Integrações',
+                    child: DiscordPresenceTile(),
+                  ),
+                ),
                 // Atualizações
                 SliverToBoxAdapter(
                   child: _SettingsSection(
@@ -404,7 +412,9 @@ class SettingsScreen extends ConsumerWidget {
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
                     child: Center(
                       child: Text(
-                        'resong • v0.1.0',
+                        installedVersion == null || installedVersion.isEmpty
+                            ? 'resong'
+                            : 'resong • v$installedVersion',
                         style: TextStyle(fontSize: 12, color: colors.textTertiary),
                       ),
                     ),
@@ -576,43 +586,7 @@ class _SourcesSection extends ConsumerWidget {
           ),
           for (final native in natives) ...[
             Divider(height: 1, indent: 16, endIndent: 16, color: colors.stroke),
-            if (native.id == 'spotify')
-              ListTile(
-                dense: true,
-                leading: Icon(SolarIconsLinear.musicNote, color: colors.textPrimary, size: 18),
-                title: Text(native.label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: colors.textPrimary)),
-                subtitle: Text(
-                  native.configured
-                      ? (native.enabled ? 'Ativo • catálogo + links (áudio via YT Music)' : 'Desativado • links públicos ainda funcionam')
-                      : 'Links públicos ativos • configure a API pra busca completa',
-                  style: TextStyle(fontSize: 11.5, color: colors.textSecondary),
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      iconSize: 17,
-                      tooltip: 'Configurar Spotify',
-                      icon: Icon(SolarIconsLinear.settings, color: colors.textSecondary),
-                      onPressed: () => _askConfigureSpotify(context, ref, native),
-                    ),
-                    if (native.configured)
-                      Switch.adaptive(
-                        value: native.enabled,
-                        activeTrackColor: mono,
-                        activeThumbColor: monoThumb,
-                        onChanged: (v) async {
-                          try {
-                            await ref.read(sourcesProvider.notifier).configureSpotify(enabled: v);
-                          } catch (_) {}
-                        },
-                      ),
-                  ],
-                ),
-                onTap: () => _askConfigureSpotify(context, ref, native),
-              )
-            else if (native.toggleable)
+            if (native.toggleable)
               SwitchListTile.adaptive(
                 dense: true,
                 value: native.enabled,
@@ -644,123 +618,6 @@ class _SourcesSection extends ConsumerWidget {
         ],
       ),
     );
-  }
-
-  Future<void> _askConfigureSpotify(
-    BuildContext context,
-    WidgetRef ref,
-    NativeSourceInfo native,
-  ) async {
-    final idCtrl = TextEditingController();
-    final secretCtrl = TextEditingController();
-    var busy = false;
-    String? errorMsg;
-
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setLocalState) => AlertDialog(
-          title: const Text('Configurar Spotify'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                native.configured
-                    ? 'Spotify conectado (${native.clientIdPreview ?? 'credenciais salvas'}). Cole novas chaves para substituir ou limpe.'
-                    : 'Crie um app em developer.spotify.com/dashboard e cole o Client ID e Client Secret. O áudio é tocado via YT Music.',
-                style: TextStyle(fontSize: 12.5, color: context.colors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: idCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Client ID',
-                  hintText: 'Ex: a28b4142832a...',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: secretCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Client Secret',
-                ),
-              ),
-              if (errorMsg != null) ...[
-                const SizedBox(height: 10),
-                Text(errorMsg!, style: TextStyle(fontSize: 12, color: context.colors.danger)),
-              ],
-            ],
-          ),
-          actions: [
-            if (native.configured)
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        setLocalState(() {
-                          busy = true;
-                          errorMsg = null;
-                        });
-                        try {
-                          await ref.read(sourcesProvider.notifier).configureSpotify(clearCredentials: true);
-                          if (dialogContext.mounted) Navigator.pop(dialogContext);
-                        } catch (e) {
-                          setLocalState(() {
-                            busy = false;
-                            errorMsg = '$e';
-                          });
-                        }
-                      },
-                child: Text('Limpar', style: TextStyle(color: context.colors.danger)),
-              ),
-            TextButton(
-              onPressed: busy ? null : () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: context.colors.isDark ? Colors.white : const Color(0xFF14161A),
-                foregroundColor: context.colors.isDark ? const Color(0xFF0E1014) : Colors.white,
-              ),
-              onPressed: busy
-                  ? null
-                  : () async {
-                      final clientId = idCtrl.text.trim();
-                      final clientSecret = secretCtrl.text.trim();
-                      if (clientId.isEmpty || clientSecret.isEmpty) {
-                        setLocalState(() => errorMsg = 'Informe Client ID e Client Secret');
-                        return;
-                      }
-                      setLocalState(() {
-                        busy = true;
-                        errorMsg = null;
-                      });
-                      try {
-                        await ref.read(sourcesProvider.notifier).configureSpotify(
-                              clientId: clientId,
-                              clientSecret: clientSecret,
-                              enabled: true,
-                            );
-                        if (dialogContext.mounted) Navigator.pop(dialogContext);
-                      } catch (e) {
-                        setLocalState(() {
-                          busy = false;
-                          errorMsg = '$e';
-                        });
-                      }
-                    },
-              child: busy
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('Salvar'),
-            ),
-          ],
-        ),
-      ),
-    );
-    idCtrl.dispose();
-    secretCtrl.dispose();
   }
 
   Future<void> _askAddAddon(BuildContext context, WidgetRef ref) async {

@@ -11,6 +11,7 @@ import 'core/theme.dart';
 import 'engine/local_engine.dart';
 import 'screens/shell.dart';
 import 'state/audio_fx.dart';
+import 'state/discord_presence.dart';
 import 'state/library.dart';
 import 'state/lyrics_cache.dart';
 import 'state/providers.dart';
@@ -74,6 +75,7 @@ class ResongApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(paletteSyncProvider);
     ref.watch(scrobbleBinderProvider);
+    ref.watch(discordPresenceBindingProvider);
     ref.watch(lyricsPrefetchProvider);
     ref.watch(audioFxProvider);
     final accent = ref.watch(accentProvider);

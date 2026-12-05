@@ -1,7 +1,26 @@
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Supply the official Android AAR. Its Prefab package normally includes the headers.
+val discordAar = providers.environmentVariable("RESONG_DISCORD_ANDROID_AAR")
+    .orNull?.takeIf { it.isNotBlank() }?.let { file(it) }
+val discordHeaders = providers.environmentVariable("RESONG_DISCORD_ANDROID_INCLUDE_DIR")
+    .orNull?.takeIf { it.isNotBlank() }?.let { file(it) }
+
+if (discordAar != null) {
+    require(discordAar.isFile && discordAar.extension.equals("aar", ignoreCase = true)) {
+        "RESONG_DISCORD_ANDROID_AAR must point to the official discord_partner_sdk.aar."
+    }
+}
+if (discordHeaders != null) {
+    require(discordAar != null && discordHeaders.resolve("discordpp.h").isFile &&
+        discordHeaders.resolve("cdiscord.h").isFile) {
+        "RESONG_DISCORD_ANDROID_INCLUDE_DIR must contain discordpp.h and cdiscord.h from the Android AAR's release."
+    }
 }
 
 android {
@@ -27,6 +46,31 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        if (discordAar != null) {
+            minSdk = maxOf(flutter.minSdkVersion, 24)
+            proguardFiles("src/discord/discord-proguard.pro")
+            externalNativeBuild {
+                cmake {
+                    arguments += "-DANDROID_STL=c++_shared"
+                    val headers = discordHeaders?.invariantSeparatorsPath.orEmpty()
+                    arguments += "-DRESONG_DISCORD_ANDROID_INCLUDE_DIR=$headers"
+                }
+            }
+        }
+    }
+
+    if (discordAar != null) {
+        buildFeatures.prefab = true
+        externalNativeBuild {
+            cmake {
+                path = file("src/discord/cpp/CMakeLists.txt")
+            }
+        }
+    }
+
+    sourceSets.named("main") {
+        java.srcDir(if (discordAar != null) "src/discord/kotlin" else "src/noDiscord/kotlin")
     }
 
     buildTypes {
@@ -41,6 +85,16 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+if (discordAar != null) {
+    androidComponents.onVariants { variant ->
+        variant.sources.manifests?.addStaticManifestFile("src/discord/AndroidManifest.xml")
+    }
+    dependencies {
+        implementation(files(discordAar))
+        implementation("androidx.browser:browser:1.8.0")
     }
 }
 

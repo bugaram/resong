@@ -8,6 +8,7 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
 import 'engine_utils.dart';
 import 'soundcloud_client.dart';
+import 'youtube_playlist_web.dart';
 
 class YtMusicClient {
   YtMusicClient._();
@@ -840,6 +841,13 @@ class YtMusicClient {
       });
     }
 
+    // As listas de músicas do próprio artista podem omitir a coluna de crédito.
+    void fillArtistCredit(Map<String, dynamic> track) {
+      final credits = (track['artists'] as List?) ?? const [];
+      if (name.trim().isNotEmpty && credits.isEmpty) {
+        track['artists'] = [name];
+      }
+    }
     final topTracks = _dedupeById([for (final s in sections) ...?(s['tracks'] as List?)?.cast<Map<String, dynamic>>()])
         .take(15)
         .toList();
@@ -850,6 +858,9 @@ class YtMusicClient {
       if (pl != null) {
         fullSongs = (pl['tracks'] as List).cast<Map<String, dynamic>>();
       }
+    }
+    for (final track in [...topTracks, ...fullSongs]) {
+      fillArtistCredit(track);
     }
 
     var allTracks = _dedupeById([...topTracks, ...fullSongs]).take(150).toList();
@@ -927,7 +938,7 @@ class YtMusicClient {
     }
 
     final matchingTracks = catTracks.where((t) => ((t['artists'] as List?)?.cast<String>() ?? const []).any(partial)).toList();
-    final top = (matchingTracks.isNotEmpty ? matchingTracks : catTracks).take(15).toList();
+    final top = matchingTracks.take(15).toList();
     final artwork = picked?['artwork'] ?? top.where((t) => t['artwork'] != null).map((t) => t['artwork']).firstOrNull;
 
     return {
@@ -951,7 +962,7 @@ class YtMusicClient {
     };
   }
 
-  Future<Map<String, dynamic>?> playlist(String browseId) async {
+  Future<Map<String, dynamic>?> playlist(String browseId, {bool all = false}) async {
     final targetId = (browseId.startsWith('PL') || browseId.startsWith('RD') || browseId.startsWith('UU'))
         ? 'VL$browseId'
         : browseId;
@@ -963,13 +974,47 @@ class YtMusicClient {
     final artwork = head['artwork'] as String?;
     final tracks = <Map<String, dynamic>>[];
 
-    for (final entry in _extractSectionContents(res)) {
-      final contents = ((entry['node'] as Map?)?['contents'] as List?)?.whereType<Map>() ?? const [];
+    String? continuation;
+    void appendItems(Object? nodes) {
+      if (nodes is! List) return;
+      final contents = nodes.whereType<Map>();
       for (final item in contents) {
         final r = item['musicResponsiveListItemRenderer'];
+        final next = item['continuationItemRenderer']?['continuationEndpoint']?['continuationCommand']?['token'];
+        if (next is String && next.isNotEmpty) continuation = next;
         if (r is! Map) continue;
         final t = _parseListItemAsTrack(r.cast<String, dynamic>(), fallbackArt: artwork);
         if (t != null) tracks.add(t);
+      }
+    }
+    for (final entry in _extractSectionContents(res)) {
+      if (entry['type'] != 'playlist_shelf' && entry['type'] != 'shelf') continue;
+      final shelf = entry['node'] as Map?;
+      appendItems(shelf?['contents']);
+      final next = (shelf?['continuations'] as List?)?.firstOrNull?['nextContinuationData']?['continuation'];
+      if (next is String && next.isNotEmpty) continuation = next;
+    }
+    final seenTokens = <String>{};
+    while (all && continuation != null) {
+      final token = continuation!;
+      if (!seenTokens.add(token) || tracks.length >= 5000) {
+        throw StateError('Não foi possível importar todas as páginas da playlist.');
+      }
+      continuation = null;
+      final page = await _innertube('browse', {'continuation': token});
+      if (page == null) throw StateError('Não foi possível carregar a próxima página da playlist.');
+      final shelf = page['continuationContents']?['musicPlaylistShelfContinuation'] ??
+          page['continuationContents']?['musicShelfContinuation'];
+      if (shelf is Map) {
+        appendItems(shelf['contents']);
+        final next = (shelf['continuations'] as List?)?.firstOrNull?['nextContinuationData']?['continuation'];
+        if (next is String && next.isNotEmpty) continuation = next;
+      } else {
+        final actions = (page['onResponseReceivedActions'] ?? page['onResponseReceivedCommands']) as List?;
+        if (actions == null) throw StateError('Resposta inesperada ao buscar mais faixas.');
+        for (final action in actions.whereType<Map>()) {
+          appendItems(action['appendContinuationItemsAction']?['continuationItems']);
+        }
       }
     }
 
@@ -983,6 +1028,46 @@ class YtMusicClient {
         'owner': owner,
         'artwork': artwork,
         'track_count': tracks.length,
+      },
+      'tracks': tracks,
+    };
+  }
+
+  Future<Map<String, dynamic>> playlistForImport(String id) async {
+    if (!RegExp(r'^[A-Za-z0-9_-]{10,120}$').hasMatch(id)) {
+      throw const FormatException('ID de playlist inválido');
+    }
+    try {
+      final web = await youtubeWebPlaylist(id);
+      if ((web?['tracks'] as List?)?.isNotEmpty == true) return web!;
+    } catch (_) {
+      // A lista pode estar disponível no catálogo Music mesmo sem página web.
+    }
+    final music = await playlist('VL$id', all: true);
+    if ((music?['tracks'] as List?)?.isNotEmpty == true) return music!;
+    final metadata = await _explode.playlists.get(id).timeout(const Duration(seconds: 35));
+    final tracks = <Map<String, dynamic>>[];
+    await for (final video in _explode.playlists.getVideos(id).timeout(const Duration(seconds: 35))) {
+      if (tracks.length == 5000) throw StateError('A playlist excede 5.000 faixas');
+      final clean = extractCleanTrack(video.title, video.author);
+      tracks.add({
+        'id': 'yt:${video.id.value}',
+        'source': 'ytmusic',
+        'title': clean.track,
+        'artists': [clean.artist ?? video.author],
+        'artwork': video.thumbnails.highResUrl,
+        'duration_ms': video.duration?.inMilliseconds,
+        'extra': {'video_id': video.id.value, 'channel_id': video.channelId.value},
+      });
+    }
+    return {
+      'playlist': {
+        'id': 'ytpl:$id',
+        'source': 'ytmusic',
+        'title': metadata.title,
+        'owner': metadata.author,
+        'artwork': tracks.firstOrNull?['artwork'],
+        'track_count': metadata.videoCount ?? tracks.length,
       },
       'tracks': tracks,
     };

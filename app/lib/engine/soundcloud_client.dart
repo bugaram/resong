@@ -109,6 +109,48 @@ class SoundCloudClient {
     return raw == null ? null : _toTrack(raw);
   }
 
+  Future<Map<String, dynamic>?> playlist(String slugPath) async {
+    if (!RegExp(r'^[A-Za-z0-9_-]{1,160}/sets/[A-Za-z0-9_-]{1,160}$').hasMatch(slugPath)) {
+      throw const FormatException('Link de playlist SoundCloud inválido.');
+    }
+    final raw = await _apiGet('/resolve', {'url': '$_home/$slugPath'});
+    if (raw == null || raw['kind'] != 'playlist' || raw['sharing'] != 'public') return null;
+    final entries = ((raw['tracks'] as List?) ?? const []).whereType<Map>().toList();
+    if (entries.length > 5000) throw const FormatException('A playlist excede 5.000 faixas.');
+
+    Future<Map<String, dynamic>?> resolve(Map row) async {
+      final id = row['id'];
+      if (id is! int || id <= 0) return null;
+      if (row['title'] is String && row['streamable'] == true && row['sharing'] == 'public') {
+        return _toTrack(row.cast<String, dynamic>());
+      }
+      try {
+        final track = await _apiGet('/tracks/$id', {'representation': 'full'});
+        if (track == null || track['streamable'] != true || track['sharing'] != 'public') return null;
+        return _toTrack(track);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final tracks = <Map<String, dynamic>>[];
+    for (var i = 0; i < entries.length; i += 5) {
+      final batch = await Future.wait(entries.skip(i).take(5).map(resolve));
+      tracks.addAll(batch.whereType<Map<String, dynamic>>());
+    }
+    return {
+      'playlist': {
+        'id': 'scpl:$slugPath',
+        'source': 'soundcloud',
+        'title': raw['title'] ?? 'Playlist',
+        'owner': (raw['user'] as Map?)?['username'],
+        'artwork': raw['artwork_url'],
+        'track_count': (raw['track_count'] as num?)?.toInt() ?? entries.length,
+      },
+      'tracks': tracks,
+    };
+  }
+
   Future<ResolvedStreamResult?> resolveStream(String trackId, {bool progressiveOnly = false}) async {
     final key = progressiveOnly ? 'stream:sc:prog:$trackId' : 'stream:sc:$trackId';
     final cached = engineCache.get<ResolvedStreamResult>(key);

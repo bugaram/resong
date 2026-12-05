@@ -14,6 +14,8 @@ import '../widgets/collection_hero_layout.dart';
 import '../widgets/glass.dart';
 import '../widgets/sections.dart';
 import '../widgets/track_tile.dart';
+import 'discography_screen.dart';
+import 'library_screen.dart';
 import 'search_screen.dart';
 import 'settings_screen.dart';
 
@@ -23,7 +25,10 @@ final _artistProvider = FutureProvider.family<ArtistDetail, String>((ref, id) =>
 
 abstract final class DetailScreen {
   static Widget album(String id, {AlbumRef? initialRef}) => _AlbumScreen(id: id, initialRef: initialRef);
-  static Widget playlistRef(String id, {PlaylistRef? initialRef}) => _PlaylistScreen(id: id, initialRef: initialRef);
+  static Widget playlistRef(String id, {PlaylistRef? initialRef}) =>
+      initialRef?.source == 'local' || id.startsWith('pl_')
+          ? LocalPlaylistScreen(id: id)
+          : _PlaylistScreen(id: id, initialRef: initialRef);
   static Widget artist(String id, {ArtistRef? initialRef}) => _ArtistScreen(id: id, initialRef: initialRef);
   static Widget searchFor(String query) => SearchScreen(initialQuery: query);
 
@@ -440,7 +445,23 @@ class _ArtistScreenState extends ConsumerState<_ArtistScreen> {
                 ),
               ),
 
-            if (activeTab == _ArtistTab.overview) ...[
+             if (activeTab == _ArtistTab.overview) ...[
+               if (detail.ref.name.trim().isNotEmpty)
+                 SliverToBoxAdapter(
+                   child: Align(
+                     alignment: Alignment.centerLeft,
+                     child: Padding(
+                       padding: const EdgeInsets.only(left: 16, bottom: 8),
+                       child: TextButton.icon(
+                         icon: const Icon(SolarIconsLinear.album, size: 17),
+                         label: const Text('Ver discografia no MusicBrainz'),
+                         onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                           builder: (_) => DiscographyScreen(artistName: detail.ref.name),
+                         )),
+                       ),
+                     ),
+                   ),
+                 ),
               if (topPreview.isNotEmpty)
                 SliverToBoxAdapter(
                   child: Padding(

@@ -14,8 +14,11 @@ import java.io.File
 
 // AudioServiceActivity liga o FlutterEngine do audio_service ao motor do app
 class MainActivity : AudioServiceActivity() {
+    private val discordPresence = DiscordPresence()
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        discordPresence.attach(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "resong/permissions")
             .setMethodCallHandler { call, result ->
                 if (call.method == "requestPostNotifications") {
@@ -65,6 +68,11 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        discordPresence.close()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun saveToMusicMediaStore(srcFile: File, fileName: String, mimeType: String): Map<String, Any> {

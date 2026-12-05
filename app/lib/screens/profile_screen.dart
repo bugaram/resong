@@ -10,6 +10,7 @@ import 'package:solar_icons_flutter/solar_icons_flutter.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/local_image.dart';
+import '../widgets/image_crop_dialog.dart';
 import '../core/models.dart';
 import '../core/palette.dart';
 import '../core/theme.dart';
@@ -814,8 +815,10 @@ class ProfileScreen extends ConsumerWidget {
                                           type: FileType.image,
                                         );
                                         final bytes = picked == null ? null : await picked.readAsBytes();
-                                        if (bytes != null && bytes.isNotEmpty) {
-                                          final encoded = await _encodeProfilePhoto(bytes);
+                                         if (dialogContext.mounted && bytes != null && bytes.isNotEmpty) {
+                                           final cropped = await editSquareImage(dialogContext, bytes, circularPreview: true);
+                                           if (cropped == null) return;
+                                           final encoded = await _encodeProfilePhoto(cropped);
                                           if (dialogContext.mounted) {
                                             setLocalState(() {
                                               if (encoded != null) {

@@ -49,6 +49,7 @@ class Track {
       };
 
   String get artistLine => artists.isEmpty ? 'Desconhecido' : artists.join(', ');
+  bool get canDownload => source != 'bandcamp' && !id.startsWith('bc:');
 }
 
 class AlbumRef {
@@ -484,49 +485,35 @@ class NativeSourceInfo {
     required this.id,
     required this.label,
     this.fixed = true,
-    this.configured = true,
     this.enabled = true,
-    this.configurable = false,
     this.toggleable = false,
-    this.clientIdPreview,
   });
   final String id;
   final String label;
   final bool fixed;
-  final bool configured;
   final bool enabled;
-  final bool configurable;
   final bool toggleable;
-  final String? clientIdPreview;
 
   factory NativeSourceInfo.fromJson(Map<String, dynamic> json) => NativeSourceInfo(
         id: json['id'] as String? ?? '',
         label: json['label'] as String? ?? '',
         fixed: json['fixed'] as bool? ?? true,
-        configured: json['configured'] as bool? ?? true,
         enabled: json['enabled'] as bool? ?? true,
-        configurable: json['configurable'] as bool? ?? (json['id'] == 'spotify'),
         toggleable: json['toggleable'] as bool? ?? (json['id'] == 'audius'),
-        clientIdPreview: json['client_id_preview'] as String?,
       );
 }
 
 class SourcesSnapshot {
   const SourcesSnapshot({
     this.sources = const [],
-    this.nativeSources = const [
-      NativeSourceInfo(id: 'ytmusic', label: 'YouTube Music'),
-      NativeSourceInfo(id: 'soundcloud', label: 'SoundCloud'),
-      NativeSourceInfo(
-        id: 'spotify',
-        label: 'Spotify',
-        configured: false,
-        enabled: true,
-        configurable: true,
-      ),
-      NativeSourceInfo(id: 'audius', label: 'Audius', toggleable: true),
-    ],
+    this.nativeSources = _defaultNativeSources,
   });
+
+  static const _defaultNativeSources = [
+    NativeSourceInfo(id: 'ytmusic', label: 'YouTube Music'),
+    NativeSourceInfo(id: 'soundcloud', label: 'SoundCloud'),
+    NativeSourceInfo(id: 'audius', label: 'Audius', toggleable: true),
+  ];
 
   final List<AddonSource> sources;
   final List<NativeSourceInfo> nativeSources;
@@ -544,18 +531,7 @@ class SourcesSnapshot {
         sources: _list(json['sources'], AddonSource.fromJson),
         nativeSources: json['native_sources'] is List
             ? _list(json['native_sources'], NativeSourceInfo.fromJson)
-            : const [
-                NativeSourceInfo(id: 'ytmusic', label: 'YouTube Music'),
-                NativeSourceInfo(id: 'soundcloud', label: 'SoundCloud'),
-                NativeSourceInfo(
-                  id: 'spotify',
-                  label: 'Spotify',
-                  configured: false,
-                  enabled: true,
-                  configurable: true,
-                ),
-                NativeSourceInfo(id: 'audius', label: 'Audius', toggleable: true),
-              ],
+            : _defaultNativeSources,
       );
 }
 

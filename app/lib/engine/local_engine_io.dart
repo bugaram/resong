@@ -7,9 +7,11 @@ import '../core/api.dart';
 import '../core/format.dart';
 import 'addon_client.dart';
 import 'audius_client.dart';
+import 'bandcamp_client.dart';
 import 'engine_utils.dart';
 import 'local_store.dart';
 import 'lyrics_engine.dart';
+import 'musicbrainz_client.dart';
 import 'soundcloud_client.dart';
 import 'spotify_client.dart';
 import 'stream_resolver.dart';
@@ -227,6 +229,20 @@ class LocalEngineServer {
         return;
       }
 
+      if (method == 'GET' && seg.length == 3 && seg[1] == 'discography') {
+        try {
+          final data = seg[2] == 'artists'
+              ? await MusicBrainzClient.instance.findArtists(req.uri.queryParameters['name'] ?? '')
+              : await MusicBrainzClient.instance.releases(
+                  seg[2], int.tryParse(req.uri.queryParameters['offset'] ?? '0') ?? -1,
+                );
+          await _sendJson(res, 200, data);
+        } on FormatException catch (e) {
+          await _sendJson(res, 400, {'error': e.message});
+        }
+        return;
+      }
+
       // /api/artist/resolve & /api/artist/:id
       if (method == 'GET' && seg.length == 3 && seg[1] == 'artist' && seg[2] == 'resolve') {
         final name = (req.uri.queryParameters['name'] ?? '').trim();
@@ -249,7 +265,7 @@ class LocalEngineServer {
 
       // /api/playlist-ref/:id
       if (method == 'GET' && seg.length == 3 && seg[1] == 'playlist-ref') {
-        await _handlePlaylistRef(res, seg[2]);
+        await _handlePlaylistRef(res, seg[2], importAll: req.uri.queryParameters['import_all'] == '1');
         return;
       }
 
@@ -310,7 +326,11 @@ class LocalEngineServer {
 
       // /api/stream/:id & /api/stream/:id/download
       if (method == 'GET' && seg.length == 4 && seg[1] == 'stream' && seg[3] == 'download') {
-        await _handleStreamDownload(req, seg[2]);
+        try {
+          await _handleStreamDownload(req, seg[2]);
+        } on ResolveException catch (e) {
+          await _sendJson(res, e.status, {'error': e.message, 'code': e.code});
+        }
         return;
       }
       if (method == 'GET' && seg.length == 3 && seg[1] == 'stream') {
@@ -367,6 +387,20 @@ class LocalEngineServer {
     final limit = (int.tryParse(req.uri.queryParameters['limit'] ?? '') ?? 20).clamp(1, 50);
 
     if (!bitchordMode) {
+      final bandcamp = BandcampClient.instance.parseUrl(q);
+      if (bandcamp != null) {
+        final tracks = await BandcampClient.instance.tracks(bandcamp);
+        await _sendJson(req.response, 200, {
+          'query': q,
+          'top': tracks.firstOrNull,
+          'tracks': tracks,
+          'albums': const [],
+          'artists': const [],
+          'playlists': const [],
+          'sources': {'bandcamp': tracks.isNotEmpty},
+        });
+        return;
+      }
       final spLink = SpotifyClient.instance.parseUrl(q);
       if (spLink != null) {
         try {
@@ -429,9 +463,6 @@ class LocalEngineServer {
     final results = await Future.wait([
       YtMusicClient.instance.search(q, limit: limit).catchError((_) => <String, dynamic>{}),
       SoundCloudClient.instance.search(q, limit: limit.clamp(1, 8)).catchError((_) => <Map<String, dynamic>>[]),
-      SpotifyClient.instance.isEnabled
-          ? SpotifyClient.instance.search(q, limit: limit).catchError((_) => <String, List<Map<String, dynamic>>>{})
-          : Future.value(<String, List<Map<String, dynamic>>>{}),
       AudiusClient.instance.search(q, limit: limit.clamp(1, 6)).catchError((_) => <Map<String, dynamic>>[]),
       bitchordMode
           ? Future.value(<Map<String, dynamic>>[])
@@ -440,9 +471,8 @@ class LocalEngineServer {
 
     final yt = results[0] as Map<String, dynamic>;
     final scTracks = results[1] as List<Map<String, dynamic>>;
-    final sp = results[2] as Map<String, List<Map<String, dynamic>>>;
-    final auTracks = results[3] as List<Map<String, dynamic>>;
-    final addonTracks = results[4] as List<Map<String, dynamic>>;
+    final auTracks = results[2] as List<Map<String, dynamic>>;
+    final addonTracks = results[3] as List<Map<String, dynamic>>;
 
     var ytTracks = (yt['tracks'] as List?)?.cast<Map<String, dynamic>>() ?? const <Map<String, dynamic>>[];
     final ytTop = yt['top'] as Map<String, dynamic>?;
@@ -450,18 +480,10 @@ class LocalEngineServer {
       ytTracks = await YtMusicClient.instance.webSearchTracks(q, limit: limit);
     }
 
-    final primaryYt = [if (ytTop != null) ytTop, ...ytTracks];
-    final spTracks = sp['tracks'] ?? const <Map<String, dynamic>>[];
-    final mergedPrimary = <Map<String, dynamic>>[];
-    final maxLen = spTracks.length > primaryYt.length ? spTracks.length : primaryYt.length;
-    for (var i = 0; i < maxLen; i++) {
-      if (i < spTracks.length) mergedPrimary.add(spTracks[i]);
-      if (i < primaryYt.length) mergedPrimary.add(primaryYt[i]);
-    }
-
     final combined = _dedupeTracks([
       ...addonTracks,
-      ...mergedPrimary,
+      if (ytTop != null) ytTop,
+      ...ytTracks,
       ...auTracks,
       ...scTracks,
     ]).take(limit > 32 ? limit : 32).toList();
@@ -490,15 +512,14 @@ class LocalEngineServer {
     LocalStore.instance.saveSearch(q);
     await _sendJson(req.response, 200, {
       'query': q,
-      'top': ytTop ?? spTracks.firstOrNull,
+      'top': ytTop,
       'tracks': combined,
-      'albums': [...(sp['albums'] ?? const []), ...(yt['albums'] as List? ?? const [])].take(16).toList(),
-      'artists': [...(yt['artists'] as List? ?? const []), ...(sp['artists'] ?? const [])].take(12).toList(),
-      'playlists': [...(yt['playlists'] as List? ?? const []), ...(sp['playlists'] ?? const [])].take(12).toList(),
+      'albums': (yt['albums'] as List? ?? const []).take(16).toList(),
+      'artists': (yt['artists'] as List? ?? const []).take(12).toList(),
+      'playlists': (yt['playlists'] as List? ?? const []).take(12).toList(),
       'sources': {
         'ytmusic': ytTracks.isNotEmpty || ytTop != null,
         'soundcloud': scTracks.isNotEmpty,
-        'spotify': SpotifyClient.instance.isEnabled && sp.isNotEmpty,
         'audius': auTracks.isNotEmpty,
         'addons': addonTracks.length,
       },
@@ -517,6 +538,11 @@ class LocalEngineServer {
       track = await AudiusClient.instance.track(id.substring(3));
     } else if (id.startsWith('sp:track:')) {
       track = await SpotifyClient.instance.track(id.substring(9));
+    } else if (id.startsWith('bc:')) {
+      final page = BandcampClient.instance.parseUrl('https://${id.substring(3)}');
+      if (page != null && page.pathSegments.first == 'track') {
+        track = (await BandcampClient.instance.tracks(page)).firstOrNull;
+      }
     } else {
       await _sendJson(res, 400, {'error': 'ID de faixa desconhecido'});
       return;
@@ -569,7 +595,7 @@ class LocalEngineServer {
     }
   }
 
-  Future<void> _handlePlaylistRef(HttpResponse res, String id) async {
+  Future<void> _handlePlaylistRef(HttpResponse res, String id, {bool importAll = false}) async {
     // Playlists criadas no app (pl_...) são locais. Antes caíam no 400 genérico
     // quando abertas pelo feed inicial ("Suas playlists").
     if (id.startsWith('pl_')) {
@@ -596,9 +622,13 @@ class LocalEngineServer {
 
     Map<String, dynamic>? data;
     if (id.startsWith('ytpl:')) {
-      data = await YtMusicClient.instance.playlist(id.substring(5));
+      data = importAll
+          ? await YtMusicClient.instance.playlistForImport(id.substring(5))
+          : await YtMusicClient.instance.playlist(id.substring(5));
     } else if (id.startsWith('sp:playlist:')) {
       data = await SpotifyClient.instance.playlist(id.substring(12));
+    } else if (id.startsWith('scpl:')) {
+      data = await SoundCloudClient.instance.playlist(id.substring(5));
     } else {
       await _sendJson(res, 400, {'error': 'ID de playlist desconhecido'});
       return;
@@ -691,6 +721,7 @@ class LocalEngineServer {
           resolved.url,
           resolved.mime,
           firstAttempt: attempt == 0,
+          bandcamp: id.startsWith('bc:'),
         );
         if (!finished) {
           engineCache.deletePrefix('stream:');
@@ -825,6 +856,7 @@ class LocalEngineServer {
     String url,
     String mime, {
     required bool firstAttempt,
+    bool bandcamp = false,
   }) async {
     final out = req.response;
     final clientRange = _parseByteRange(req.headers.value(HttpHeaders.rangeHeader));
@@ -838,7 +870,7 @@ class LocalEngineServer {
 
     HttpClientResponse upstream;
     try {
-      upstream = await _openRange(url, firstStart, firstEnd);
+      upstream = await _openRange(url, firstStart, firstEnd, bandcamp: bandcamp);
     } catch (e) {
       _log('media connect erro: $e');
       await _sendJson(out, 502, {'error': 'Upstream inacessível', 'code': 'upstream_unreachable'});
@@ -978,7 +1010,7 @@ class LocalEngineServer {
         final clippedEnd = (bodyEnd != null && bodyEnd < wantEnd) ? bodyEnd : wantEnd;
         HttpClientResponse next;
         try {
-          next = await _openRange(url, nextStart, clippedEnd);
+           next = await _openRange(url, nextStart, clippedEnd, bandcamp: bandcamp);
         } catch (e) {
           _log('media chunk $nextStart-$clippedEnd erro: $e');
           break;
@@ -1006,8 +1038,13 @@ class LocalEngineServer {
     return true;
   }
 
-  Future<HttpClientResponse> _openRange(String url, int start, int end) async {
-    final upstreamReq = await _http.getUrl(Uri.parse(url));
+  Future<HttpClientResponse> _openRange(String url, int start, int end, {required bool bandcamp}) async {
+    final uri = Uri.parse(url);
+    if (bandcamp && !BandcampClient.isMediaUrl(uri)) {
+      throw const FormatException('Endereço de áudio Bandcamp inválido.');
+    }
+    final upstreamReq = await _http.getUrl(uri);
+    if (bandcamp) upstreamReq.followRedirects = false;
     upstreamReq.headers.set(HttpHeaders.userAgentHeader, kEngineUserAgent);
     upstreamReq.headers.set(HttpHeaders.acceptEncodingHeader, 'identity');
     // O googlevideo encerra o socket depois de cada resposta; reutilizar a
@@ -1227,6 +1264,9 @@ class LocalEngineServer {
         name: checked.value,
         description: ((body['description'] as String?) ?? '').trim(),
         artwork: body['artwork'] as String?,
+        tracks: (body['tracks'] as List?)?.whereType<Map>().map(
+          (track) => track.cast<String, dynamic>(),
+        ).toList() ?? const [],
       );
       await _sendJson(res, 200, {'playlist': created});
       return;
@@ -1370,16 +1410,13 @@ class LocalEngineServer {
   // ---------------- Sources / Addons ----------------
 
   List<Map<String, dynamic>> _nativeSourcesList() {
-    final sp = SpotifyClient.instance.getStatus();
     return [
       {
         'id': 'ytmusic',
         'label': 'YouTube Music',
         'fixed': true,
         'allow_downloads': true,
-        'configured': true,
         'enabled': true,
-        'configurable': false,
         'toggleable': false,
       },
       {
@@ -1387,30 +1424,15 @@ class LocalEngineServer {
         'label': 'SoundCloud',
         'fixed': true,
         'allow_downloads': true,
-        'configured': true,
         'enabled': true,
-        'configurable': false,
         'toggleable': false,
-      },
-      {
-        'id': 'spotify',
-        'label': 'Spotify',
-        'fixed': true,
-        'allow_downloads': true,
-        'configured': sp['configured'],
-        'enabled': sp['enabled'],
-        'configurable': true,
-        'toggleable': sp['configured'],
-        'client_id_preview': sp['client_id_preview'],
       },
       {
         'id': 'audius',
         'label': 'Audius',
         'fixed': true,
         'allow_downloads': true,
-        'configured': true,
         'enabled': AudiusClient.instance.isEnabled,
-        'configurable': false,
         'toggleable': true,
       },
     ];
@@ -1422,23 +1444,7 @@ class LocalEngineServer {
       await _sendJson(res, 200, {
         'sources': LocalStore.instance.listAddonSources(),
         'native_sources': _nativeSourcesList(),
-        'spotify': SpotifyClient.instance.getStatus(),
       });
-      return;
-    }
-    if (method == 'PUT' && seg.length == 3 && seg[2] == 'spotify') {
-      final body = await _readJsonBody(req);
-      try {
-        final sp = await SpotifyClient.instance.setSettings(
-          enabled: body['enabled'] as bool?,
-          clientId: body['client_id'] as String?,
-          clientSecret: body['client_secret'] as String?,
-          clearCredentials: body['clear_credentials'] == true,
-        );
-        await _sendJson(res, 200, {'spotify': sp, 'native_sources': _nativeSourcesList()});
-      } catch (e) {
-        await _sendJson(res, 400, {'error': e.toString()});
-      }
       return;
     }
     if (method == 'PATCH' && seg.length == 4 && seg[2] == 'native') {

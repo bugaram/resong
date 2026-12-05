@@ -23,10 +23,13 @@ class HomeScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
     final feed = ref.watch(homeProvider);
-    final quickPicks = ref.watch(quickPicksProvider).valueOrNull ?? const <Track>[];
     final downloads = ref.watch(downloadsProvider);
     final recent = ref.watch(recentProvider);
     final favorites = ref.watch(favoritesProvider);
+    final hasListeningHistory = recent.isNotEmpty || favorites.isNotEmpty ||
+        ref.watch(scrobblesProvider).isNotEmpty;
+    final picks = ref.watch(hasListeningHistory ? quickPicksProvider : discoveryTracksProvider)
+        .valueOrNull ?? const <Track>[];
     final playlists = ref.watch(playlistsProvider);
     final palette = ref.watch(currentPaletteProvider);
     final playing = ref.watch(isPlayingProvider);
@@ -108,8 +111,14 @@ class HomeScreen extends ConsumerWidget {
                 SliverToBoxAdapter(child: SizedBox(height: topPad + 4)),
                 if (MediaQuery.sizeOf(context).width < 860)
                   const SliverToBoxAdapter(child: _Header()),
-                if (quickPicks.isNotEmpty)
-                  SliverToBoxAdapter(child: _QuickPicksSection(tracks: quickPicks, accent: accent)),
+                if (picks.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _QuickPicksSection(
+                      tracks: picks,
+                      accent: accent,
+                      title: hasListeningHistory ? 'Com base nas suas escutas' : 'Explore novas músicas',
+                    ),
+                  ),
                 ..._body(home, offlineSlivers: offlineSlivers),
                 const SliverToBoxAdapter(child: SizedBox(height: 170)),
               ],
@@ -202,9 +211,10 @@ class HomeScreen extends ConsumerWidget {
 }
 
 class _QuickPicksSection extends ConsumerWidget {
-  const _QuickPicksSection({required this.tracks, required this.accent});
+  const _QuickPicksSection({required this.tracks, required this.accent, required this.title});
   final List<Track> tracks;
   final Color accent;
+  final String title;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -212,7 +222,7 @@ class _QuickPicksSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SectionHeader(
-          'Quick picks pra você',
+          title,
           trailing: TextButton.icon(
             onPressed: () {
               final downloads = ref.read(downloadsProvider);

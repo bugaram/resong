@@ -10,16 +10,17 @@ import 'package:solar_icons_flutter/solar_icons_flutter.dart';
 import '../core/api.dart';
 import '../core/format.dart';
 import '../core/models.dart';
+import '../core/playlist_link.dart';
+import '../core/spotify_playlist_export.dart';
 import '../core/theme.dart';
 import '../state/library.dart';
 import '../state/providers.dart';
 import '../state/settings.dart';
 import '../widgets/artwork.dart';
 import '../widgets/collection_hero_layout.dart';
+import '../widgets/image_crop_dialog.dart';
 import '../widgets/liquid_wave_backdrop.dart';
 import '../widgets/track_tile.dart';
-
-final _localPlaylistProvider = FutureProvider.family<PlaylistRecord, String>((ref, id) => Api.instance.playlist(id));
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
@@ -186,7 +187,7 @@ class _PlaylistsTab extends ConsumerWidget {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Playlist “$name” criada')));
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => _LocalPlaylistScreen(id: p.id)),
+        MaterialPageRoute<void>(builder: (_) => LocalPlaylistScreen(id: p.id)),
       );
     }
   }
@@ -250,9 +251,11 @@ class _PlaylistsTab extends ConsumerWidget {
                         cell: cell,
                         accent: accent,
                         onOpen: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(builder: (_) => _LocalPlaylistScreen(id: playlists[i].id)),
+                          MaterialPageRoute<void>(builder: (_) => LocalPlaylistScreen(id: playlists[i].id)),
                         ),
                         onMenu: () => _menu(context, ref, playlists[i]),
+                        onSecondaryTap: (position) =>
+                            showPlaylistContextMenu(context, ref, playlists[i], position),
                       ),
                     );
                   },
@@ -263,70 +266,188 @@ class _PlaylistsTab extends ConsumerWidget {
   }
 
   Future<void> _importPlaylist(BuildContext context, WidgetRef ref) async {
-    final colors = context.colors;
-    final nameCtrl = TextEditingController();
-    final linesCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
+    var nameInput = '';
+    var listInput = '';
+    final method = await showDialog<String>(
       context: context,
-      useRootNavigator: true,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Importar playlist'),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const Text('Cole um link do YouTube, YouTube Music, SoundCloud ou Spotify, ou uma lista M3U/JSPF. Para importar do arquivo da sua conta Spotify, selecione Playlist1.json ou outra parte do mesmo export.'),
+            const SizedBox(height: 12),
             TextField(
-              controller: nameCtrl,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(hintText: 'Nome da playlist'),
+              onChanged: (value) => listInput = value,
+              minLines: 2,
+              maxLines: 5,
+              decoration: const InputDecoration(labelText: 'Link ou lista de faixas'),
             ),
             const SizedBox(height: 10),
             TextField(
-              controller: linesCtrl,
-              maxLines: 5,
-              decoration: const InputDecoration(
-                hintText: 'Cole uma lista de faixas (uma por linha), M3U ou JSPF',
-              ),
+              onChanged: (value) => nameInput = value,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(labelText: 'Nome da playlist (opcional)'),
             ),
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'file'),
+            child: const Text('Escolher JSON'),
+          ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: colors.accent, foregroundColor: Colors.white),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Importar'),
+            onPressed: () => Navigator.pop(dialogContext, 'text'),
+            child: const Text('Buscar faixas'),
           ),
         ],
       ),
     );
-    if (ok != true) return;
-    final queries = _parseImportedQueries(linesCtrl.text);
-    if (queries.isEmpty) return;
-
-    final typedName = nameCtrl.text.trim().isEmpty ? 'Importada' : nameCtrl.text.trim();
-    final checkedName = await Api.instance.validateIdentity(typedName);
-    final name = checkedName.ok ? checkedName.value : 'Importada';
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Importando ${queries.length} faixas…')),
-      );
-    }
-    final playlist = await ref.read(playlistsProvider.notifier).create(name);
-    var added = 0;
-    for (final q in queries.take(30)) {
-      try {
-        final res = await Api.instance.search(q, limit: 3);
-        if (res.tracks.isNotEmpty) {
-          await ref.read(playlistsProvider.notifier).addTrack(playlist.id, res.tracks.first);
-          added++;
+    if (method == null || !context.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (method == 'file') {
+        final picked = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: ['json']);
+        if (picked == null || !context.mounted) return;
+        const maxBytes = 12 * 1024 * 1024;
+        if ((await picked.length() ?? 0) > maxBytes) {
+          throw const FormatException('O arquivo precisa ter até 12 MB.');
         }
-      } catch (_) {}
-    }
-    ref.invalidate(_localPlaylistProvider(playlist.id));
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$added faixas adicionadas em “$name”')),
+        final bytes = await picked.readAsBytes();
+        if (bytes.length > maxBytes) throw const FormatException('O arquivo precisa ter até 12 MB.');
+        listInput = utf8.decode(bytes);
+      }
+      if (!context.mounted) return;
+      final input = listInput.trim();
+      final link = PlaylistLink.parse(input);
+      final isUrl = Uri.tryParse(input)?.hasAuthority == true;
+      if (isUrl && link == null) {
+        messenger.showSnackBar(const SnackBar(content: Text('Link não reconhecido. Use um link de playlist ou cole uma lista de faixas.')));
+        return;
+      }
+      final spotifyExport = link == null ? parseSpotifyPlaylistExport(input) : null;
+      if (method == 'file' && spotifyExport == null &&
+          (!input.startsWith('{') || _parseImportedQueries(input).isEmpty)) {
+        throw const FormatException('Não foi encontrado um arquivo de playlists Spotify ou JSPF válido.');
+      }
+      var title = 'Importada';
+      var description = '';
+      var expected = 0;
+      final tracks = <Track>[];
+      if (spotifyExport != null) {
+        if (spotifyExport.isEmpty) {
+          throw const FormatException('O arquivo não contém playlists do Spotify.');
+        }
+        final selected = spotifyExport.length == 1
+            ? spotifyExport.first
+            : await showDialog<SpotifyPlaylistExport>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text('Selecione uma playlist'),
+                  content: SizedBox(
+                    width: 420,
+                    height: (MediaQuery.sizeOf(dialogContext).height * 0.40).clamp(120.0, 320.0),
+                    child: ListView.builder(
+                      itemCount: spotifyExport.length,
+                      itemBuilder: (context, index) {
+                        final playlist = spotifyExport[index];
+                        return ListTile(
+                          title: Text(playlist.name),
+                          subtitle: Text('${playlist.tracks.length} faixas'),
+                          onTap: () => Navigator.pop(dialogContext, playlist),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              );
+        if (selected == null || !context.mounted) return;
+        title = selected.name;
+        description = selected.description;
+        expected = selected.itemCount;
+        tracks.addAll(selected.tracks);
+      } else if (link != null) {
+        messenger.showSnackBar(const SnackBar(content: Text('Buscando faixas…')));
+        final result = await Api.instance.playlistRef(link.providerId, importAll: true);
+        tracks.addAll(result.tracks);
+        expected = result.ref.trackCount ?? tracks.length;
+        if (result.ref.title.trim().isNotEmpty) title = result.ref.title;
+      } else {
+        messenger.showSnackBar(const SnackBar(content: Text('Buscando faixas…')));
+        final queries = _parseImportedQueries(input);
+        expected = queries.length;
+        for (var i = 0; i < queries.length; i += 4) {
+          final found = await Future.wait(queries.skip(i).take(4).map((query) async {
+            try {
+              return (await Api.instance.search(query, limit: 3)).tracks.firstOrNull;
+            } catch (_) {
+              return null;
+            }
+          }));
+          if (!context.mounted) return;
+          tracks.addAll(found.whereType<Track>());
+        }
+      }
+      if (!context.mounted) return;
+      messenger.hideCurrentSnackBar();
+      if (tracks.isEmpty) {
+        messenger.showSnackBar(const SnackBar(content: Text('Nenhuma faixa disponível para importar.')));
+        return;
+      }
+      final unique = <String, Track>{};
+      for (final track in tracks) {
+        unique.putIfAbsent(track.id, () => track);
+      }
+      final missing = (expected - tracks.length).clamp(0, expected);
+      final typedName = nameInput.trim();
+      final suggestedName = title
+          .replaceAll(RegExp(r'[^\p{L}\p{N} _.\-@]', unicode: true), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim()
+          .characters
+          .take(32)
+          .join()
+          .trim();
+      final validation = sanitizeHandleLocal(typedName.isEmpty ? suggestedName : typedName);
+      if (typedName.isNotEmpty && !validation.ok) {
+        messenger.showSnackBar(SnackBar(content: Text(validation.reason ?? 'Nome inválido.')));
+        return;
+      }
+      final name = validation.ok ? validation.value : 'Importada';
+      if (!context.mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Importar “$name”?'),
+          content: Text([
+            '${unique.length} faixas disponíveis.',
+            if (missing > 0) '$missing itens da lista original não foram encontrados.',
+            if (tracks.length > unique.length) 'Faixas repetidas serão mantidas uma vez.',
+            if (link?.mayBePartial == true) 'O Spotify pode liberar só uma parte pelo link público. Para trazer todas as músicas do seu arquivo de playlists, use Escolher JSON.',
+          ].join('\n\n')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Importar')),
+          ],
+        ),
       );
+      if (confirmed != true || !context.mounted) return;
+      final playlist = await ref.read(playlistsProvider.notifier).create(
+        name, description: description, tracks: unique.values.toList(),
+      );
+      if (!context.mounted) return;
+      messenger.showSnackBar(SnackBar(content: Text('${playlist.trackCount} faixas importadas em “${playlist.name}”.')));
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => LocalPlaylistScreen(id: playlist.id)));
+    } on FormatException catch (error) {
+      if (!context.mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(SnackBar(content: Text(error.message)));
+    } catch (_) {
+      if (!context.mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(const SnackBar(content: Text('Não deu pra importar. Confira se a playlist está acessível e tente novamente.')));
     }
   }
 
@@ -392,7 +513,6 @@ class _PlaylistsTab extends ConsumerWidget {
                 );
                 if (name == null || name.isEmpty || name == p.name) return;
                 await ref.read(playlistsProvider.notifier).rename(p.id, name);
-                ref.invalidate(_localPlaylistProvider(p.id));
               },
             ),
             ListTile(
@@ -447,7 +567,7 @@ class _PlaylistsTab extends ConsumerWidget {
               title: Text('Excluir', style: TextStyle(fontSize: 14.5, color: colors.danger)),
               onTap: () async {
                 Navigator.pop(sheetContext);
-                await ref.read(playlistsProvider.notifier).remove(p.id);
+                 await _confirmDeletePlaylist(context, ref, p);
               },
             ),
             const SizedBox(height: 8),
@@ -466,6 +586,7 @@ class _PlaylistCard extends StatelessWidget {
     required this.accent,
     required this.onOpen,
     required this.onMenu,
+    required this.onSecondaryTap,
   });
 
   final PlaylistRecord playlist;
@@ -474,6 +595,7 @@ class _PlaylistCard extends StatelessWidget {
   final Color accent;
   final VoidCallback onOpen;
   final VoidCallback onMenu;
+  final ValueChanged<Offset> onSecondaryTap;
 
   @override
   Widget build(BuildContext context) {
@@ -482,6 +604,7 @@ class _PlaylistCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
       onTap: onOpen,
       onLongPress: onMenu,
+      onSecondaryTapDown: (details) => onSecondaryTap(details.globalPosition),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -635,8 +758,8 @@ class _DownloadsTab extends ConsumerWidget {
 
 // ------------------------------------------- detalhe de playlist local
 
-class _LocalPlaylistScreen extends ConsumerWidget {
-  const _LocalPlaylistScreen({required this.id});
+class LocalPlaylistScreen extends ConsumerWidget {
+  const LocalPlaylistScreen({super.key, required this.id});
   final String id;
 
   void _play(WidgetRef ref, List<Track> tracks, int index) {
@@ -653,7 +776,7 @@ class _LocalPlaylistScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final data = ref.watch(_localPlaylistProvider(id));
+    final data = ref.watch(localPlaylistProvider(id));
     return data.when(
       loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
       error: (e, _) => Scaffold(
@@ -666,7 +789,7 @@ class _LocalPlaylistScreen extends ConsumerWidget {
         final tracks = playlist.tracks ?? const <Track>[];
         final localCover = ref.watch(playlistCoversProvider)[playlist.id];
         final coverUrl = playlist.artwork ?? (tracks.isNotEmpty ? tracks.first.artwork : null);
-        final palette = watchCollectionPalette(ref, coverUrl);
+        final palette = ref.watch(currentPaletteProvider);
         final currentTrack = ref.watch(currentTrackProvider);
         final playing = ref.watch(isPlayingProvider);
         ref.watch(playerModeProvider);
@@ -710,7 +833,6 @@ class _LocalPlaylistScreen extends ConsumerWidget {
             );
             if (name == null || name.isEmpty || name == playlist.name) return;
             await ref.read(playlistsProvider.notifier).rename(playlist.id, name);
-            ref.invalidate(_localPlaylistProvider(playlist.id));
           },
           onMenuTap: () => _menu(context, ref, playlist),
           slivers: [
@@ -735,7 +857,6 @@ class _LocalPlaylistScreen extends ConsumerWidget {
                       playlist.id,
                       [for (final t in reordered) t.id],
                     );
-                ref.invalidate(_localPlaylistProvider(playlist.id));
               },
               itemBuilder: (context, i) {
                 final t = tracks[i];
@@ -748,9 +869,9 @@ class _LocalPlaylistScreen extends ConsumerWidget {
                     color: colors.danger.withValues(alpha: 0.22),
                     child: Icon(SolarIconsBold.trashBinMinimalistic, color: colors.danger),
                   ),
-                  onDismissed: (_) async {
+                  confirmDismiss: (_) async {
                     await ref.read(playlistsProvider.notifier).removeTrack(playlist.id, t.id);
-                    ref.invalidate(_localPlaylistProvider(playlist.id));
+                    return false;
                   },
                   child: Row(
                     children: [
@@ -823,7 +944,6 @@ class _LocalPlaylistScreen extends ConsumerWidget {
                 );
                 if (name == null || name.isEmpty || name == playlist.name) return;
                 await ref.read(playlistsProvider.notifier).rename(playlist.id, name);
-                ref.invalidate(_localPlaylistProvider(playlist.id));
               },
             ),
             ListTile(
@@ -855,8 +975,9 @@ class _LocalPlaylistScreen extends ConsumerWidget {
               title: Text('Excluir playlist', style: TextStyle(fontSize: 14.5, color: colors.danger)),
               onTap: () async {
                 Navigator.pop(sheetContext);
-                await ref.read(playlistsProvider.notifier).remove(playlist.id);
-                if (context.mounted) Navigator.maybePop(context);
+                 if (await _confirmDeletePlaylist(context, ref, playlist) && context.mounted) {
+                   Navigator.maybePop(context);
+                 }
               },
             ),
             const SizedBox(height: 8),
@@ -910,7 +1031,9 @@ List<String> _parseImportedQueries(String raw) {
         ].where((s) => s.isNotEmpty).toList();
       }
     } catch (_) {}
+    return const [];
   }
+  if (trimmed.startsWith('[')) return const [];
   final out = <String>[];
   for (final line in trimmed.split('\n')) {
     final l = line.trim();
@@ -977,12 +1100,80 @@ String _exportJspf(PlaylistRecord p) => const JsonEncoder.withIndent('  ').conve
       },
     });
 
+enum _PlaylistAction { cover, removeCover, rename, delete }
+
+Future<void> showPlaylistContextMenu(
+  BuildContext context,
+  WidgetRef ref,
+  PlaylistRecord playlist,
+  Offset position,
+) async {
+  final overlay = Navigator.of(context, rootNavigator: true)
+      .overlay!.context.findRenderObject()! as RenderBox;
+  final local = overlay.globalToLocal(position);
+  final action = await showMenu<_PlaylistAction>(
+    context: context,
+    useRootNavigator: true,
+    position: RelativeRect.fromSize(local & Size.zero, overlay.size),
+    items: [
+      const PopupMenuItem(value: _PlaylistAction.cover, height: 36, child: Text('Trocar capa')),
+      if (ref.read(playlistCoversProvider).containsKey(playlist.id))
+        const PopupMenuItem(value: _PlaylistAction.removeCover, height: 36, child: Text('Remover capa')),
+      const PopupMenuItem(value: _PlaylistAction.rename, height: 36, child: Text('Renomear')),
+      const PopupMenuDivider(),
+      PopupMenuItem(
+        value: _PlaylistAction.delete,
+        height: 36,
+        child: Text('Excluir playlist', style: TextStyle(color: context.colors.danger)),
+      ),
+    ],
+  );
+  if (!context.mounted || action == null) return;
+  switch (action) {
+    case _PlaylistAction.cover:
+      await _pickPlaylistCover(context, ref, playlist.id);
+    case _PlaylistAction.removeCover:
+      await ref.read(playlistCoversProvider.notifier).removeCover(playlist.id);
+    case _PlaylistAction.rename:
+      final name = await askValidatedPlaylistName(
+        context, title: 'Renomear playlist', initial: playlist.name, actionLabel: 'Salvar',
+      );
+      if (context.mounted && name != null && name.isNotEmpty && name != playlist.name) {
+        await ref.read(playlistsProvider.notifier).rename(playlist.id, name);
+      }
+    case _PlaylistAction.delete:
+      await _confirmDeletePlaylist(context, ref, playlist);
+  }
+}
+
+Future<bool> _confirmDeletePlaylist(BuildContext context, WidgetRef ref, PlaylistRecord playlist) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Excluir playlist?'),
+      content: Text('“${playlist.name}” será excluída. As faixas salvas em outros lugares não serão removidas.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: Text('Excluir', style: TextStyle(color: context.colors.danger)),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return false;
+  await ref.read(playlistsProvider.notifier).remove(playlist.id);
+  return true;
+}
+
 Future<void> _pickPlaylistCover(BuildContext context, WidgetRef ref, String playlistId) async {
   try {
     final picked = await FilePicker.pickFile(type: FileType.image);
     final bytes = picked == null ? null : await picked.readAsBytes();
-    if (bytes == null || bytes.isEmpty) return;
-    final saved = await ref.read(playlistCoversProvider.notifier).setCover(playlistId, bytes);
+    if (!context.mounted || bytes == null || bytes.isEmpty) return;
+    final cropped = await editSquareImage(context, bytes);
+    if (!context.mounted || cropped == null) return;
+    final saved = await ref.read(playlistCoversProvider.notifier).setCover(playlistId, cropped);
     if (context.mounted && !saved) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Imagem acima do limite (512 KB). Tente uma menor.')),

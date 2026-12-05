@@ -10,6 +10,7 @@ import 'package:solar_icons_flutter/solar_icons_flutter.dart';
 import '../core/format.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../core/video_link.dart';
 import '../state/audio_fx.dart';
 import '../state/library.dart';
 import '../state/player.dart';
@@ -51,6 +52,7 @@ class _DesktopPlayerViewState extends ConsumerState<DesktopPlayerView> {
 
   Future<void> _openExtrasMenu(BuildContext btnCtx, Track track) async {
     final handler = ref.read(handlerProvider);
+    final video = parseTrackVideoLink(track);
     final box = btnCtx.findRenderObject() as RenderBox?;
     final overlay = Navigator.of(btnCtx).overlay?.context.findRenderObject() as RenderBox?;
     if (box == null || overlay == null) return;
@@ -64,7 +66,8 @@ class _DesktopPlayerViewState extends ConsumerState<DesktopPlayerView> {
       context: btnCtx,
       position: pos,
       items: [
-        const PopupMenuItem(value: 'download', child: Text('Baixar faixa')),
+        if (track.canDownload) const PopupMenuItem(value: 'download', child: Text('Baixar faixa')),
+        if (video != null) PopupMenuItem(value: 'video', child: Text(video.label)),
         PopupMenuItem(
           value: 'sleep',
           child: Text(handler.hasSleepTimer ? 'Timer de sono (ativo)' : 'Timer de sono'),
@@ -78,6 +81,9 @@ class _DesktopPlayerViewState extends ConsumerState<DesktopPlayerView> {
         break;
       case 'sleep':
         await showSleepTimerSheet(context, ref);
+        break;
+      case 'video':
+        await openTrackVideo(context, track);
         break;
     }
   }

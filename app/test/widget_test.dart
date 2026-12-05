@@ -19,6 +19,7 @@ import 'package:resong/engine/local_engine_io.dart';
 import 'package:resong/screens/audio_fx_sheet.dart';
 import 'package:resong/screens/detail_screen.dart';
 import 'package:resong/screens/home_screen.dart';
+import 'package:resong/screens/library_screen.dart';
 import 'package:resong/screens/player_screen.dart';
 import 'package:resong/screens/profile_screen.dart';
 import 'package:resong/screens/queue_screen.dart';
@@ -180,10 +181,10 @@ void main() {
     await tester.scrollUntilVisible(find.text('Adicionar addon'), 250, scrollable: find.byType(Scrollable).first);
     expect(find.text('Adicionar addon'), findsOneWidget);
     expect(find.text('YouTube Music'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('Spotify'), 200, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Spotify'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Audius'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Audius'), findsOneWidget);
+    expect(find.text('Configurar Spotify'), findsNothing);
+    expect(find.text('Spotify'), findsNothing);
     expect(find.text('Apple Music (iTunes)'), findsNothing);
 
     await tester.scrollUntilVisible(find.text('Pasta de downloads'), 250, scrollable: find.byType(Scrollable).first);
@@ -806,6 +807,7 @@ void main() {
     // (a) Sem letra sincronizada, pílula e microfone não existem na árvore; com sync, aparece com microfone
     expect(find.text('Letras sincronizadas'), findsNothing);
     expect(find.byIcon(SolarIconsBold.microphone), findsNothing);
+    expect(find.byTooltip('Letras'), findsOneWidget);
 
     LyricsCache.instance.debugSeedSynced('yt:backlog13-test', '[00:00.00] Verso ao vivo');
     await tester.pump();
@@ -934,7 +936,7 @@ void main() {
     expect(SonoraFlightRegistry.exceedsMaxDistance(originRect, farRect, screen), isTrue);
   });
 
-  testWidgets('Sleep timer usa GlassSurface + paleta ativa e Fontes inclui Spotify',
+  testWidgets('Sleep timer usa GlassSurface e acompanha a paleta ativa',
       (tester) async {
     SharedPreferences.setMockInitialValues({});
     final fakeHandler = ResongHandler();
@@ -983,28 +985,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(fakeHandler.hasSleepTimer, isFalse);
 
-    // 2. Parsing de fonte nativa Spotify no SourcesSnapshot
-    final snap = SourcesSnapshot.fromJson({
-      'sources': [],
-      'native_sources': [
-        {'id': 'ytmusic', 'label': 'YouTube Music', 'fixed': true},
-        {'id': 'soundcloud', 'label': 'SoundCloud', 'fixed': true},
-        {
-          'id': 'spotify',
-          'label': 'Spotify',
-          'fixed': true,
-          'configured': true,
-          'enabled': true,
-          'configurable': true,
-          'client_id_preview': 'a28b41...',
-        },
-      ],
-    });
-    expect(snap.nativeSources.length, 3);
-    final sp = snap.nativeSources.firstWhere((n) => n.id == 'spotify');
-    expect(sp.configured, isTrue);
-    expect(sp.enabled, isTrue);
-    expect(sp.configurable, isTrue);
   });
 
   testWidgets('AudioFxSheet renderiza EQ/8D/Gapless/Normalization e Lyrics suportam Karaokê/Vocal de fundo/Romanização',
@@ -1330,6 +1310,80 @@ void main() {
     expect(find.text('Graves'), findsWidgets);
   });
 
+  testWidgets('Playlist da sidebar abre o detalhe e oferece ações no clique direito', (tester) async {
+    SharedPreferences.setMockInitialValues({'resong_wave_effects': false});
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final handler = ResongHandler();
+    const track = Track(id: 'yt:fixture', source: 'ytmusic', title: 'Faixa da playlist');
+    const playlist = PlaylistRecord(
+      id: 'pl_sidebar', name: 'Minhas faixas', trackCount: 1, tracks: [track],
+    );
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        handlerProvider.overrideWithValue(handler),
+        homeProvider.overrideWith((ref) async => const HomeFeed()),
+        playlistsProvider.overrideWith((ref) => _FixedPlaylistsController(ref, playlist)),
+        localPlaylistProvider(playlist.id).overrideWith((ref) async => playlist),
+      ],
+      child: MaterialApp(theme: AppTheme.black(), home: const Shell()),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('PLAYLISTS'), findsOneWidget);
+    final row = find.byKey(ValueKey('sidebar-playlist:${playlist.id}'));
+    await tester.tap(row, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Trocar capa'), findsOneWidget);
+    expect(find.text('Excluir playlist'), findsOneWidget);
+    await tester.tapAt(const Offset(750, 550));
+    await tester.pumpAndSettle();
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('Faixa da playlist'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Recolher barra lateral'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.byIcon(SolarIconsLinear.sidebarMinimalistic)).dx,
+      closeTo(tester.getCenter(find.byIcon(SolarIconsLinear.homeSmile)).dx, 0.5),
+    );
+  });
+
+  testWidgets('Importação Spotify pede qual playlist do JSON salvar', (tester) async {
+    SharedPreferences.setMockInitialValues({'resong_wave_effects': false});
+    await tester.pumpWidget(ProviderScope(
+      overrides: [libraryTabProvider.overrideWith((ref) => 1)],
+      child: MaterialApp(theme: AppTheme.black(), home: const LibraryScreen()),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Importar'));
+    await tester.pumpAndSettle();
+    Map<String, dynamic> fixture(String name, String id) => {
+      'name': name,
+      'items': [
+        {'track': {'trackName': name, 'artistName': 'Artista', 'trackUri': 'spotify:track:$id'}},
+      ],
+    };
+    await tester.enterText(find.byType(TextField).first, jsonEncode({
+      'playlists': [
+        fixture('Seleção Jazz', '37i9dQZF1DXcBWIGoYBM5M'),
+        fixture('Seleção Rock', '3sK8wGT43QFpWrvNQsrQya'),
+      ],
+    }));
+    await tester.tap(find.text('Buscar faixas'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selecione uma playlist'), findsOneWidget);
+    await tester.tap(find.text('Seleção Rock'));
+    await tester.pumpAndSettle();
+    expect(find.text('Importar “Seleção Rock”?'), findsOneWidget);
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Mobile (<860px) preserva layout original com MiniPlayer e pill inferior',
       (tester) async {
     SharedPreferences.setMockInitialValues({'resong_wave_effects': false});
@@ -1535,11 +1589,28 @@ void main() {
     expect(Api.instance.baseUrl, 'http://127.0.0.1:$port');
     expect(await Api.instance.health(), isTrue);
 
-    final created = await Api.instance.createPlaylist('Offline Mix');
+    final tracks = List.generate(40, (i) => Track(
+      id: 'yt:fixture-$i', source: 'ytmusic', title: 'Faixa $i',
+    ));
+    final created = await Api.instance.createPlaylist('Offline Mix', tracks: [...tracks, tracks.first]);
     expect(created.name, 'Offline Mix');
+    expect(created.trackCount, tracks.length);
 
     final listed = await Api.instance.playlists();
-    expect(listed.any((p) => p.id == created.id), isTrue);
+    expect(listed.singleWhere((p) => p.id == created.id).trackCount, tracks.length);
+    expect((await Api.instance.playlist(created.id)).tracks!.map((t) => t.id),
+        orderedEquals(tracks.map((t) => t.id)));
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final detailProvider = localPlaylistProvider(created.id);
+    final detailListener = container.listen(detailProvider, (_, __) {});
+    addTearDown(detailListener.close);
+    expect((await container.read(detailProvider.future)).tracks, hasLength(40));
+    await container.read(playlistsProvider.notifier).addTrack(
+      created.id, const Track(id: 'yt:new', source: 'ytmusic', title: 'Nova faixa'),
+    );
+    expect((await container.read(detailProvider.future)).tracks!.last.id, 'yt:new');
 
     await Api.instance.deletePlaylist(created.id);
     final afterDelete = await Api.instance.playlists();
@@ -1547,12 +1618,18 @@ void main() {
 
     final snap = await Api.instance.sources();
     expect(snap.nativeSources.any((s) => s.id == 'ytmusic'), isTrue);
-    expect(snap.nativeSources.any((s) => s.id == 'spotify'), isTrue);
+    expect(snap.nativeSources.any((s) => s.id == 'spotify'), isFalse);
   });
 }
 
 class _FixedPaletteController extends CurrentPaletteController {
   _FixedPaletteController(ArtworkPalette initial) {
     state = initial;
+  }
+}
+
+class _FixedPlaylistsController extends PlaylistsController {
+  _FixedPlaylistsController(super.ref, PlaylistRecord playlist) {
+    state = [playlist];
   }
 }

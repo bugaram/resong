@@ -233,6 +233,7 @@ class LocalStore {
     required String name,
     String description = '',
     String? artwork,
+    List<Map<String, dynamic>> tracks = const [],
   }) async {
     await ensureReady();
     final ts = DateTime.now().millisecondsSinceEpoch;
@@ -245,9 +246,15 @@ class LocalStore {
       'updated_at': ts,
     };
     playlists[id] = row;
-    playlistTracks.putIfAbsent(id, () => []);
+    final seen = <String>{};
+    final initial = [
+      for (final track in tracks)
+        if (track['id'] is String && (track['id'] as String).isNotEmpty && seen.add(track['id'] as String))
+          track,
+    ];
+    playlistTracks[id] = initial;
     await _flush();
-    return {...row, 'track_count': 0};
+    return {...row, 'artwork': artwork ?? _firstArtworkFor(id), 'track_count': initial.length};
   }
 
   Map<String, dynamic>? getPlaylist(String id) {

@@ -6,10 +6,12 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:solar_icons_flutter/solar_icons_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/api.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
+import '../engine/genius_lyrics_client.dart';
 import '../state/lyrics_cache.dart';
 import '../state/providers.dart';
 import 'glass.dart';
@@ -205,11 +207,33 @@ class _LyricsPanelState extends ConsumerState<LyricsPanel> {
     final colors = context.colors;
     final accent = widget.accent;
     final activeTrack = widget.track;
+    final alternative = GeniusLyricsClient.externalSearchUri(
+      track: activeTrack.title,
+      artist: activeTrack.artists.join(' & '),
+    );
 
     Widget content = _loading
         ? const Center(child: CircularProgressIndicator())
         : _error != null
-            ? Center(child: Text(_error!, style: TextStyle(color: colors.textTertiary)))
+            ? Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_error!, style: TextStyle(color: colors.textTertiary)),
+                  if (alternative != null)
+                    TextButton(
+                      onPressed: () async {
+                        try {
+                          if (await launchUrl(alternative, mode: LaunchMode.externalApplication)) return;
+                        } catch (_) {}
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('Não deu para abrir o Genius.'),
+                          ));
+                        }
+                      },
+                      child: const Text('Buscar letra no Genius'),
+                    ),
+                ]),
+              )
             : (_lyrics?.synced != null
                 ? _SyncedLyricsBody(
                     track: activeTrack,

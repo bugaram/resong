@@ -1,321 +1,107 @@
-<h1 align="center">resong <sub>v0.2.2+4</sub></h1>
-
-<p align="center">Player de música multiplataforma, leve e standalone</p>
-
 <p align="center">
-  <img alt="license" src="https://img.shields.io/badge/license-MIT-FFFFFF?style=flat-square&labelColor=0A0A0A" />
-  <img alt="version" src="https://img.shields.io/badge/version-v0.2.2%2B4-F5F5F5?style=flat-square&labelColor=0A0A0A" />
-  <img alt="status" src="https://img.shields.io/badge/status-stable-F5F5F5?style=flat-square&labelColor=0A0A0A" />
-  <img alt="stars" src="https://img.shields.io/badge/stars-0-F5F5F5?style=flat-square&labelColor=0A0A0A" />
-  <img alt="platforms" src="https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-F5F5F5?style=flat-square&labelColor=0A0A0A" />
-  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47%2B-F5F5F5?style=flat-square&labelColor=0A0A0A" />
-  <img alt="Dart" src="https://img.shields.io/badge/Dart-3.13%2B-F5F5F5?style=flat-square&labelColor=0A0A0A" />
+  <img src="assets/hero.svg" alt="resong — Player de música local-first" width="100%" />
 </p>
 
-<p align="center"><img src="assets/hero.svg" alt="resong" width="100%" /></p>
+<p align="center">
+  <a href="LICENSE"><img src="assets/readme/license-badge.svg" alt="Licença MIT" /></a>
+  <a href="https://github.com/bugaram/resong/releases/tag/v0.2.2"><img src="assets/readme/version-badge.svg" alt="Versão v0.2.2" /></a>
+  <a href="#downloads"><img src="assets/readme/platforms-badge.svg" alt="4 plataformas" /></a>
+</p>
 
-[Downloads](#downloads) | [Recursos](#recursos) | [Quick start](#quick-start) | [Arquitetura](#arquitetura) | [Estrutura](#estrutura) | [Builds](#builds-de-release) | [Licença](#licença)
+# resong
 
-## Sobre
+**Um player open-source para ouvir, organizar e baixar músicas.** O resong reúne YouTube Music, SoundCloud e Audius numa biblioteca local. O motor roda dentro do app, sem servidor próprio ou conta do resong. Busca e streaming precisam de internet; faixas baixadas e playlists locais ficam disponíveis offline.
 
-**resong** é um player de música open-source em Flutter com motor local embutido em Dart. Um único código atende Windows, Linux, Android e iOS, com reprodução, busca, letras, downloads e efeitos sem depender de servidor remoto, banco externo ou configuração pesada.
-
-O serviço interno roda em loopback (`127.0.0.1`) dentro do próprio aplicativo. Ele cuida de catálogo, resolução de stream, proxy com suporte a `Range` e HLS, letras, addons e do arquivo local `resong_store.json`.
-
-## Recursos
-
-### Motor e fontes
-
-- **Motor local em Dart:** busca, resolução de áudio, letras e proxy HTTP rodam no mesmo processo do app.
-- **Fontes nativas:** YouTube Music, SoundCloud e Audius — todas com áudio completo.
-- **Spotify opcional:** busca por link público, ISRC e catálogo após configurar credenciais em **Configurações → Fontes → Spotify**.
-- **Addons BitChord:** adicione, reordene e verifique a saúde de fontes externas compatíveis direto pelo app.
-- **Conjunto atual:** Deezer e Internet Archive não fazem parte deste build. Fontes com preview curto ou catálogo instável não entram na fila de reprodução.
-
-### Interface
-
-- **Desktop (`>= 860px`):** sidebar fixa com biblioteca expansível, linha superior de utilitários, menu de conta no avatar, player expandido com painéis de Letras, Fila e Equalizador, e controle de volume por hover na barra inferior.
-- **Paleta viva:** a cor da capa atual percorre toda a casca desktop, incluindo topo, sidebar, fundo e transições. Não fica uma faixa preta desconectada do restante da interface.
-- **Mobile (`< 860px`):** mini-player flutuante, navegação em vidro fosco, gestos e transições com física spring via Flight.
-- **Perfis de artista:** clique no nome do artista na faixa atual, em listas ou no player para ver populares, discografia e catálogo completo.
-
-### Áudio e letras
-
-- **Playback:** `just_audio` com `media_kit` no Windows e Linux; `audio_service` no Android e iOS.
-- **Notificação e tela de bloqueio:** faixa atual, capa e controles no Android e iOS. No Android, `POST_NOTIFICATIONS` é solicitado em runtime, o ícone é `drawable/ic_stat_music` e o serviço em primeiro plano não é derrubado ao pausar.
-- **Efeitos:** equalizador de 5 bandas, 8D, Bass Boost, Gapless, crossfade e normalização de volume.
-- **Letras sincronizadas:** ranking entre LyricsPlus, NetEase (YRC/LRC), LRCLIB, YouTube Music e addons, com Karaoke palavra por palavra, vocal de fundo, romanização e tradução.
-
-### Offline e privacidade
-
-- **Downloads com tags:** faixas salvas localmente com metadados e capa gravados no próprio MP3/MP4.
-- **Início resiliente:** sem rede, a home mostra aviso de modo offline junto com downloads, recentes, curtidas e playlists locais.
-- **Perfil simples:** nome de exibição, bio e foto local. Sem login, sem `@usuário` e sem rastro externo. O histórico pode ser limpo em **Configurações → Privacidade → Limpar histórico de escutas**.
-
-### Atualização automática
-
-- Ao abrir, o app consulta o último GitHub Release de `bugaram/resong`.
-- Se houver tag mais nova, baixa `.apk`, `.exe` ou `.deb` conforme a plataforma, mostra progresso e abre o instalador.
-- No iOS, macOS e Web, abre a página do release.
-- Também há **Configurações → Atualizações → Verificar atualizações**.
+**[Baixar o resong](https://github.com/bugaram/resong/releases/latest)** · [Recursos](#recursos) · [Compilar](#compilar) · [Arquitetura](#arquitetura)
 
 ## Downloads
 
-| Plataforma | Artefato | Origem | Observação |
-| :--- | :--- | :--- | :--- |
-| Windows x64 | `resong-windows-x64.exe` | [build-windows.yml](.github/workflows/build-windows.yml) | Instalador Inno Setup anexado à release ao enviar tag `v*` |
-| Linux x64 | `resong-linux-x64.deb` e `.tar.gz` | [build-linux.yml](.github/workflows/build-linux.yml) | Gerados em `ubuntu-latest` com GTK3 e libmpv |
-| Android | `resong-android.apk` | [build-android.yml](.github/workflows/build-android.yml) | Build e release automáticos ao enviar tag `v*` |
-| iOS | `resong-ios-unsigned.ipa` | [build-ios.yml](.github/workflows/build-ios.yml) | IPA sem assinatura para AltStore, SideStore ou Sideloadly |
+Abra **Assets** na [release mais recente](https://github.com/bugaram/resong/releases/latest). Os links diretos abaixo são da `v0.2.2`; Linux e iOS estão listados como formatos gerados pelo pipeline, mas não foram anexados a essa release.
 
-Builds nativos de Linux exigem GTK3/libmpv; iOS exige macOS e Xcode. Os workflows em `.github/workflows/` produzem os pacotes na nuvem.
+| Plataforma | Arquivo | Como instalar |
+| --- | --- | --- |
+| Windows x64 | [`resong-windows-x64.exe`](https://github.com/bugaram/resong/releases/download/v0.2.2/resong-windows-x64.exe) | Abra o instalador. |
+| Android | [`resong-android.apk`](https://github.com/bugaram/resong/releases/download/v0.2.2/resong-android.apk) | Abra o APK no dispositivo. O Android pode pedir permissão para instalar apps dessa fonte. |
+| Linux x64 | `resong-linux-x64.deb` ou `resong-linux-x64.tar.gz` | Use o `.deb` em Debian/Ubuntu ou extraia o `.tar.gz` e siga as instruções do pacote. |
+| iOS | `resong-ios-unsigned.ipa` | IPA sem assinatura; precisa ser assinado para sideload. Não é um download da App Store. |
 
-## Quick start
+## Recursos
 
-Requisitos:
+- **Busca e reprodução:** YouTube Music, SoundCloud e Audius. Addons compatíveis com BitChord podem ser gerenciados em **Configurações → Fontes**.
+- **Biblioteca offline:** favoritos, histórico, playlists e downloads. Quando disponíveis, metadados e capa são gravados nos arquivos baixados.
+- **Letras e áudio:** letras sincronizadas, karaokê palavra por palavra quando a fonte oferece esse formato, equalizador de cinco bandas, Bass Boost, áudio 8D e crossfade.
+- **Interface adaptável:** sidebar e painéis no desktop, mini-player e gestos no celular. A paleta pode acompanhar a capa da faixa atual.
+- **Privacidade:** perfil e histórico ficam no dispositivo. O histórico de escutas pode ser apagado em **Configurações → Privacidade**.
 
-- Flutter **3.47+** e Dart **3.13+**
-- Windows: Visual Studio Build Tools 2022 com Desktop development with C++, Windows 10/11 SDK e Inno Setup 6 para o instalador
-- Linux: Clang, CMake, Ninja, `pkg-config`, `libgtk-3-dev`, `liblzma-dev` e `libmpv-dev`
-- Android: Android SDK e Java 17
-- iOS: macOS, Xcode e CocoaPods
+<details>
+<summary><strong>Playlists e integrações na versão em desenvolvimento</strong></summary>
+
+- **Importação:** links públicos de playlists do YouTube, YouTube Music e SoundCloud; também aceita M3U/JSPF. No Spotify, a prévia pública pode ser parcial: para importar as faixas registradas no [export da conta](https://support.spotify.com/article/understanding-my-data/), use **Escolher JSON** e selecione `Playlist1.json` ou outra parte do export. O Spotify fornece metadados, não áudio.
+- **Bandcamp, Genius e MusicBrainz:** Bandcamp reproduz o áudio exposto no player público; Genius pode fornecer letras sem sincronização; MusicBrainz complementa a discografia dos artistas.
+- **Discord Rich Presence:** a integração de conta exige um build provisionado com o Social SDK oficial. O SDK não é necessário para compilar o app padrão.
+
+</details>
+
+## Compilar
+
+<p align="center">
+  <img src="assets/terminal.svg" alt="Terminal animado com comandos de desenvolvimento do resong" width="100%" />
+</p>
+
+Use Flutter **3.47+** e Dart **3.13+**. O pipeline usa Flutter **3.47.9**.
+
+| Plataforma | Requisitos adicionais |
+| --- | --- |
+| Windows | Visual Studio 2022 com desenvolvimento para desktop com C++, Windows SDK e Inno Setup 6 para gerar o instalador. |
+| Linux | Clang, CMake, Ninja, `pkg-config`, `libgtk-3-dev`, `liblzma-dev` e `libmpv-dev`. |
+| Android | Android SDK e Java 17. |
+| iOS | macOS, Xcode e CocoaPods. |
 
 ```bash
-cd app
+git clone https://github.com/bugaram/resong.git
+cd resong/app
 flutter pub get
 flutter analyze
-flutter test
-flutter run -d windows
+flutter test --exclude-tags=live
+flutter devices
+flutter run -d <id-do-dispositivo>
 ```
 
-Troque o alvo conforme a máquina:
+O teste de streaming que consulta o YouTube é separado da suíte padrão acima. Para executá-lo com rede, rode `flutter test test/stream_probe_test.dart` no diretório `app`.
 
-```bash
-flutter run -d linux
-flutter run -d android
-flutter run -d ios
-flutter run -d chrome
-```
+<details>
+<summary><strong>Builds de release e CI</strong></summary>
 
-<p align="center"><img src="assets/terminal.svg" alt="terminal" width="100%" /></p>
+Execute no diretório `app`:
 
-## Configuração
+- **Windows:** `flutter build windows --release`, depois `iscc windows/installer/resong.iss`.
+- **Linux:** `flutter build linux --release` gera o bundle. O workflow empacota `.deb` e `.tar.gz`.
+- **Android:** `flutter build apk --release` gera `build/app/outputs/flutter-apk/app-release.apk`.
+- **iOS:** `flutter build ios --release --no-codesign` gera o `Runner.app`. O workflow monta o IPA sem assinatura; para um IPA assinado, configure o Xcode e use `flutter build ipa --release`.
 
-| Item | Onde fica | Padrão |
-| :--- | :--- | :--- |
-| Spotify | Configurações → Fontes → Spotify | Desativado; sem credenciais salvas |
-| Audius | Configurações → Fontes | Ativado |
-| Addons BitChord | Configurações → Fontes → Protocolo BitChord | Lista vazia |
-| Tema e paleta | Configurações → Aparência | Segue a capa atual |
-| Atualizações | Configurações → Atualizações | GitHub Release de `bugaram/resong` |
+O [workflow de release](.github/workflows/release.yml) valida se a versão em [`app/pubspec.yaml`](app/pubspec.yaml) corresponde à tag `vX.Y.Z`, roda os testes e aguarda os quatro builds antes de publicar os cinco pacotes. Também pode ser executado manualmente com uma tag existente; por padrão, a execução manual só valida e gera artefatos.
 
-Nenhuma chave é necessária para usar as fontes nativas. Credenciais do Spotify ficam no armazenamento local do app e nunca são versionadas.
+</details>
 
 ## Arquitetura
 
-```mermaid
-flowchart LR
-  ui[Flutter UI]
-  state[Riverpod State]
-  player[just_audio / media_kit / audio_service]
-  engine[LocalEngineServer em Dart]
-  store[resong_store.json]
-  sources[YT Music / SoundCloud / Audius / Spotify]
-  addons[Addons BitChord]
-  lyrics[Letras: LyricsPlus / NetEase / LRCLIB / YTM]
-  proxy[Proxy Range + HLS em 127.0.0.1]
-  out[Áudio / Capas / Letras / Downloads]
+<p align="center">
+  <img src="assets/readme/architecture.svg" alt="Arquitetura: Flutter → Riverpod → motor Dart com proxy local → serviços de música" width="100%" />
+</p>
 
-  ui --> state
-  state --> player
-  state --> engine
-  engine --> sources
-  engine --> addons
-  engine --> lyrics
-  engine --> proxy
-  engine --> store
-  proxy --> player
-  player --> out
-```
+O estado da interface é gerenciado pelo Riverpod. O motor em Dart roda no próprio processo e expõe um proxy HTTP em `127.0.0.1` com suporte a requisições `Range` e HLS. Faixas, playlists e preferências são gerenciadas localmente; o motor consulta as fontes externas quando necessário.
 
-## Estrutura
+- [`app/lib/engine/`](app/lib/engine/) — fontes, resolução de áudio, proxy e persistência local.
+- [`app/lib/state/`](app/lib/state/) — player, biblioteca, preferências e atualizações.
+- [`app/lib/screens/`](app/lib/screens/) e [`app/lib/widgets/`](app/lib/widgets/) — interface e componentes.
 
-```text
-resong/
-├── .github/
-│   └── workflows/
-│       ├── build-android.yml
-│       ├── build-ios.yml
-│       ├── build-linux.yml
-│       └── build-windows.yml
-├── app/
-│   ├── lib/
-│   │   ├── core/
-│   │   │   ├── api.dart
-│   │   │   ├── artwork_url.dart
-│   │   │   ├── audio_tags.dart
-│   │   │   ├── format.dart
-│   │   │   ├── local_image.dart
-│   │   │   ├── md5.dart
-│   │   │   ├── models.dart
-│   │   │   ├── palette.dart
-│   │   │   └── theme.dart
-│   │   ├── engine/
-│   │   │   ├── addon_client.dart
-│   │   │   ├── audius_client.dart
-│   │   │   ├── engine_utils.dart
-│   │   │   ├── local_engine.dart
-│   │   │   ├── local_engine_io.dart
-│   │   │   ├── local_engine_stub.dart
-│   │   │   ├── local_store.dart
-│   │   │   ├── lyrics_engine.dart
-│   │   │   ├── soundcloud_client.dart
-│   │   │   ├── spotify_client.dart
-│   │   │   ├── stream_resolver.dart
-│   │   │   ├── translate_engine.dart
-│   │   │   └── ytmusic_client.dart
-│   │   ├── screens/
-│   │   │   ├── audio_fx_sheet.dart
-│   │   │   ├── desktop_player.dart
-│   │   │   ├── detail_screen.dart
-│   │   │   ├── home_screen.dart
-│   │   │   ├── library_screen.dart
-│   │   │   ├── player_screen.dart
-│   │   │   ├── profile_screen.dart
-│   │   │   ├── queue_screen.dart
-│   │   │   ├── search_screen.dart
-│   │   │   ├── settings_screen.dart
-│   │   │   └── shell.dart
-│   │   ├── state/
-│   │   │   ├── audio_fx.dart
-│   │   │   ├── library.dart
-│   │   │   ├── local_downloads_platform.dart
-│   │   │   ├── lyrics_cache.dart
-│   │   │   ├── player.dart
-│   │   │   ├── playlist_cover_store.dart
-│   │   │   ├── providers.dart
-│   │   │   ├── scrobbles.dart
-│   │   │   ├── settings.dart
-│   │   │   ├── sources.dart
-│   │   │   ├── update_platform.dart
-│   │   │   └── updater.dart
-│   │   ├── widgets/
-│   │   │   ├── artist_link.dart
-│   │   │   ├── artwork.dart
-│   │   │   ├── collection_hero_layout.dart
-│   │   │   ├── flight.dart
-│   │   │   ├── glass.dart
-│   │   │   ├── liquid_wave_backdrop.dart
-│   │   │   ├── lyrics_panel.dart
-│   │   │   ├── mini_player.dart
-│   │   │   ├── sections.dart
-│   │   │   ├── track_tile.dart
-│   │   │   ├── update_dialog.dart
-│   │   │   ├── volume_control.dart
-│   │   │   └── wave_seek_bar.dart
-│   │   └── main.dart
-│   ├── android/
-│   │   └── app/src/main/
-│   │       ├── AndroidManifest.xml
-│   │       ├── kotlin/dev/resong/resong/MainActivity.kt
-│   │       └── res/drawable/ic_stat_music.xml
-│   ├── ios/
-│   ├── linux/packaging/
-│   ├── test/
-│   │   └── widget_test.dart
-│   ├── web/
-│   ├── windows/installer/
-│   │   └── resong.iss
-│   ├── analysis_options.yaml
-│   └── pubspec.yaml
-├── assets/
-│   ├── hero.svg
-│   └── terminal.svg
-├── .gitignore
-├── LICENSE
-└── README.md
-```
+<details>
+<summary><strong>Identidade visual do README</strong></summary>
 
-## Builds de release
+Os cards e o terminal vêm do [Readkit](https://github.com/bugaram/readkit), com uma paleta roxa definida em [`assets/readkit.project.json`](assets/readkit.project.json). Para regenerar os SVGs, execute `python tools/generate-readme-art.py` com o Readkit rodando localmente.
 
-### Windows
-
-```bash
-cd app
-flutter build windows --release
-iscc windows/installer/resong.iss
-```
-
-O instalador sai em `releases/resong-windows-x64.exe`. O workflow Windows já ajusta a versão do `.iss` a partir da tag.
-
-### Linux
-
-```bash
-cd app
-flutter build linux --release
-```
-
-O bundle fica em `app/build/linux/x64/release/bundle`. O workflow gera também `.deb` e `.tar.gz`.
-
-### Android
-
-```bash
-cd app
-flutter build apk --release
-```
-
-O APK sai em `app/build/app/outputs/flutter-apk/app-release.apk`.
-
-### iOS
-
-```bash
-cd app
-flutter build ios --release --no-codesign
-# ou, com assinatura:
-flutter build ipa --release
-```
-
-O workflow iOS empacota o `Runner.app` em `resong-ios-unsigned.ipa`.
-
-## Publicar atualização
-
-1. Incremente a versão em `app/pubspec.yaml`.
-2. Confirme que os testes e a análise passaram.
-3. Envie a tag:
-
-```bash
-git tag vX.Y.Z
-git push origin vX.Y.Z
-```
-
-4. O workflow da plataforma anexa o artefato à release com o mesmo nome da tag.
-5. O app detecta a nova tag no próximo startup.
-
-## CI
-
-| Workflow | Gatilho | Saída |
-| :--- | :--- | :--- |
-| `build-windows.yml` | tag `v*` ou `workflow_dispatch` | Instalador `.exe` na release |
-| `build-android.yml` | tag `v*` ou `workflow_dispatch` | APK na release |
-| `build-linux.yml` | push em `main`/`master` tocando `app/**` | Artefatos `.deb` e `.tar.gz` |
-| `build-ios.yml` | push em `main`/`master` tocando `app/**` | IPA sem assinatura como artefato |
-
-## Verificação
-
-```bash
-cd app
-flutter pub get
-flutter analyze
-flutter test
-```
-
-O teste de widget cobre fontes nativas, addons BitChord, parsing de `SourcesSnapshot`, resolvedores e telas de detalhe.
+</details>
 
 ## Licença
 
-Distribuído sob a licença [MIT](LICENSE).
-
-resong é independente e não possui afiliação com YouTube, SoundCloud, Spotify ou Audius.
-
----
-<sub>readkit.project/v1 · MIT · bugaram · <a href="https://github.com/bugaram/resong">repo</a></sub>
+[MIT](LICENSE). O resong é independente e não tem afiliação com as plataformas de música que integra.

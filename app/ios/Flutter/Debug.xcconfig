@@ -1,1 +1,4 @@
 #include "Generated.xcconfig"
+
+RESONG_IOS_INFO_PLIST = Runner/Info.plist
+#include? "../DiscordSocialSDK/Local.xcconfig"

@@ -98,27 +98,6 @@ class SourcesController extends StateNotifier<AsyncValue<SourcesSnapshot>> {
     }
   }
 
-  Future<void> configureSpotify({
-    bool? enabled,
-    String? clientId,
-    String? clientSecret,
-    bool clearCredentials = false,
-  }) async {
-    final natives = await Api.instance.configureSpotify(
-      enabled: enabled,
-      clientId: clientId,
-      clientSecret: clientSecret,
-      clearCredentials: clearCredentials,
-    );
-    if (!mounted) return;
-    final cur = state.valueOrNull ?? const SourcesSnapshot();
-    if (natives.isNotEmpty) {
-      state = AsyncValue.data(cur.copyWith(nativeSources: natives));
-    } else {
-      await refresh();
-    }
-  }
-
   Future<void> toggleNative(String id, bool enabled) async {
     final natives = await Api.instance.setNativeSourceEnabled(id, enabled);
     if (!mounted) return;

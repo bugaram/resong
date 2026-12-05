@@ -7,6 +7,7 @@ project(runner LANGUAGES CXX)
 #
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
+  "discord_presence.cpp"
   "flutter_window.cpp"
   "main.cpp"
   "utils.cpp"
@@ -35,6 +36,29 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# Use the officially downloaded C++ SDK for the target Windows architecture.
+if(NOT "$ENV{RESONG_DISCORD_SDK_ROOT}" STREQUAL "")
+  file(TO_CMAKE_PATH "$ENV{RESONG_DISCORD_SDK_ROOT}" discord_sdk_root)
+  set(discord_sdk_header "${discord_sdk_root}/include/discordpp.h")
+  set(discord_sdk_lib "${discord_sdk_root}/lib/release/discord_partner_sdk.lib")
+  set(discord_sdk_dll "${discord_sdk_root}/bin/release/discord_partner_sdk.dll")
+  foreach(sdk_file IN ITEMS "${discord_sdk_header}" "${discord_sdk_lib}" "${discord_sdk_dll}")
+    if(NOT EXISTS "${sdk_file}")
+      message(FATAL_ERROR "RESONG_DISCORD_SDK_ROOT is missing ${sdk_file}")
+    endif()
+  endforeach()
+
+  target_compile_features(${BINARY_NAME} PRIVATE cxx_std_20)
+  target_compile_definitions(${BINARY_NAME} PRIVATE RESONG_DISCORD_SOCIAL_SDK)
+  target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${discord_sdk_root}/include")
+  target_link_libraries(${BINARY_NAME} PRIVATE "${discord_sdk_lib}")
+  add_custom_command(TARGET ${BINARY_NAME} POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+      "${discord_sdk_dll}" "$<TARGET_FILE_DIR:${BINARY_NAME}>"
+    VERBATIM)
+  set(RESONG_DISCORD_SDK_DLL "${discord_sdk_dll}" PARENT_SCOPE)
+endif()
 
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

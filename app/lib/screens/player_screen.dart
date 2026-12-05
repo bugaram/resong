@@ -12,6 +12,7 @@ import '../core/format.dart';
 import '../core/models.dart';
 import '../core/palette.dart';
 import '../core/theme.dart';
+import '../core/video_link.dart';
 import '../state/audio_fx.dart';
 import '../state/library.dart';
 import '../state/lyrics_cache.dart';
@@ -266,6 +267,31 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                         ),
                                       ),
                                     ),
+                                    if (parseTrackVideoLink(track) case final video?)
+                                      Positioned(
+                                        right: 10,
+                                        bottom: 10,
+                                        child: GlassCircleButton(
+                                          icon: Icons.ondemand_video_rounded,
+                                          size: 42,
+                                          iconSize: 19,
+                                          tint: backdropTint,
+                                          tooltip: video.label,
+                                          onTap: () => openTrackVideo(context, track),
+                                        ),
+                                      ),
+                                    Positioned(
+                                      left: 10,
+                                      bottom: 10,
+                                      child: GlassCircleButton(
+                                        icon: Icons.lyrics_outlined,
+                                        size: 42,
+                                        iconSize: 19,
+                                        tint: backdropTint,
+                                        tooltip: 'Letras',
+                                        onTap: () => _openLyrics(context, ref, track, palette, accent),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
@@ -432,7 +458,7 @@ class _PlayerScreenState extends ConsumerState<PlayerScreen> {
                                       onTap: handler.cycleRepeat,
                                     ),
                                     const SizedBox(width: 4),
-                                    _DockDownloadButton(
+                                    if (track.canDownload) _DockDownloadButton(
                                       record: downloadRec,
                                       isDownloading: isDownloading,
                                       hasDownload: hasDownload,
@@ -1093,5 +1119,3 @@ class _LyricsSheet extends ConsumerWidget {
     );
   }
 }
-
-

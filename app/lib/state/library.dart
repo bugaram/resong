@@ -13,6 +13,7 @@ import '../core/audio_tags.dart';
 import '../core/local_image.dart';
 import '../core/models.dart';
 import '../core/palette.dart';
+import '../core/recommendations.dart';
 import 'local_downloads_platform.dart';
 import 'playlist_cover_store.dart';
 import 'providers.dart';
@@ -20,9 +21,33 @@ import 'settings.dart';
 
 final apiProvider = Provider<Api>((ref) => Api.instance);
 
+final localPlaylistProvider = FutureProvider.autoDispose
+    .family<PlaylistRecord, String>((ref, id) {
+  return ref.watch(apiProvider).playlist(id);
+});
+
 // ------------------------------------------------------------------ home
 
 final homeProvider = FutureProvider<HomeFeed>((ref) => Api.instance.home());
+
+final discoveryTracksProvider = FutureProvider.autoDispose<List<Track>>((ref) async {
+  final home = await ref.watch(homeProvider.future);
+  final discovery = selectRecommendations(
+    home.sections.expand((section) => section.tracks),
+    exclude: const [],
+  );
+  if (discovery.isNotEmpty) return discovery;
+  final editorial = home.sections.expand((section) => section.playlists)
+      .where((playlist) => playlist.source == 'ytmusic').take(2);
+  for (final playlist in editorial) {
+    try {
+      final detail = await Api.instance.playlistRef(playlist.id);
+      final picks = selectRecommendations(detail.tracks, exclude: const []);
+      if (picks.isNotEmpty) return picks;
+    } catch (_) {}
+  }
+  return const [];
+});
 
 // ----------------------------------------------------------------- busca
 
@@ -62,7 +87,9 @@ class SearchController extends StateNotifier<SearchState> {
     try {
       final data = await Future.wait([
         Api.instance.search(q),
-        Api.instance.suggest(q),
+        Uri.tryParse(q)?.hasAuthority == true
+            ? Future.value(<String>[])
+            : Api.instance.suggest(q),
       ]);
       if (token != _epoch) return;
       state = state.copyWith(
@@ -156,7 +183,9 @@ final recentProvider = StateNotifierProvider<RecentController, List<Track>>((ref
 });
 
 class PlaylistsController extends StateNotifier<List<PlaylistRecord>> {
-  PlaylistsController() : super(const []);
+  PlaylistsController(this._ref) : super(const []);
+
+  final Ref _ref;
 
   Future<void> load() async {
     try {
@@ -167,38 +196,43 @@ class PlaylistsController extends StateNotifier<List<PlaylistRecord>> {
 
   Future<void> Function(List<PlaylistRecord> playlists)? onPlaylistsLoaded;
 
-  Future<PlaylistRecord> create(String name, {String description = ''}) async {
-    final p = await Api.instance.createPlaylist(name, description: description);
+  Future<PlaylistRecord> create(String name, {String description = '', List<Track> tracks = const []}) async {
+    final p = await Api.instance.createPlaylist(name, description: description, tracks: tracks);
     state = [p, ...state];
     return p;
   }
 
   Future<void> rename(String id, String name) async {
     await Api.instance.renamePlaylist(id, name: name);
+    _ref.invalidate(localPlaylistProvider(id));
     await load();
   }
 
   Future<void> remove(String id) async {
+    await Api.instance.deletePlaylist(id);
     state = state.where((p) => p.id != id).toList();
+    _ref.invalidate(localPlaylistProvider(id));
     await deleteLocalPlaylistCover(id);
     onCoverRemoved?.call(id);
-    await Api.instance.deletePlaylist(id);
   }
 
   void Function(String id)? onCoverRemoved;
 
   Future<void> addTrack(String playlistId, Track track) async {
     await Api.instance.addToPlaylist(playlistId, track);
+    _ref.invalidate(localPlaylistProvider(playlistId));
     await load();
   }
 
   Future<void> removeTrack(String playlistId, String trackId) async {
     await Api.instance.removeFromPlaylist(playlistId, trackId);
+    _ref.invalidate(localPlaylistProvider(playlistId));
     await load();
   }
 
   Future<void> reorder(String playlistId, List<String> order) async {
     await Api.instance.reorderPlaylist(playlistId, order);
+    _ref.invalidate(localPlaylistProvider(playlistId));
     await load();
   }
 }
@@ -259,7 +293,7 @@ final playlistCoversProvider = StateNotifierProvider<PlaylistCoversController, M
 );
 
 final playlistsProvider = StateNotifierProvider<PlaylistsController, List<PlaylistRecord>>((ref) {
-  final c = PlaylistsController();
+  final c = PlaylistsController(ref);
   c.onPlaylistsLoaded = (list) => ref.read(playlistCoversProvider.notifier).ensureLoaded([
         for (final p in list) p.id,
       ]);
@@ -343,6 +377,7 @@ class DownloadsController extends StateNotifier<List<DownloadRecord>> {
   }
 
   Future<void> request(Track track) async {
+    if (!track.canDownload) return;
     if (!_loaded) await load();
     final existing = forTrack(track.id);
     if (existing != null &&

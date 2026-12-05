@@ -14,6 +14,10 @@ const String _latestReleaseApi =
 const String _releasePageUrl =
     'https://github.com/$kUpdateRepo/releases/latest';
 
+final installedVersionProvider = FutureProvider<String>((ref) async {
+  return (await PackageInfo.fromPlatform()).version;
+});
+
 class UpdateInfo {
   const UpdateInfo({
     required this.version,
@@ -101,7 +105,8 @@ class UpdaterController extends StateNotifier<UpdateState> {
         state = const UpdateState();
         return;
       }
-      final current = await _currentVersion();
+      final current = _normalizeVersion((await PackageInfo.fromPlatform()).version);
+      if (current.isEmpty) throw const FormatException('Versão instalada indisponível');
       if (!_isNewer(latest, current)) {
         state = const UpdateState();
         return;
@@ -192,15 +197,6 @@ class UpdaterController extends StateNotifier<UpdateState> {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       }
     } catch (_) {}
-  }
-
-  Future<String> _currentVersion() async {
-    try {
-      final info = await PackageInfo.fromPlatform();
-      return info.version;
-    } catch (_) {
-      return '0.0.0';
-    }
   }
 
   static String _normalizeVersion(String raw) {
