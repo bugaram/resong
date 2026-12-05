@@ -56,7 +56,7 @@
 <text x="51" y="103" fill="url(#rk-resong-hero-name)" font-size="56" font-family="'Inter Tight',Inter,'SF Pro Display','Segoe UI Variable Display','Segoe UI','Helvetica Neue',Arial,sans-serif" font-weight="800" letter-spacing="-2.2">resong</text>
 <text x="53" y="134" fill="rgba(247,241,255,0.56)" font-size="15.5" font-family="Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">Player de música local-first</text>
 <rect x="52" y="147" width="73" height="27" rx="13.5" fill="#9B76FF" fill-opacity="0.16" stroke="#9B76FF" stroke-opacity="0.38"/>
-<text x="65" y="165.5" fill="#CBB4FF" font-size="12.5" font-family="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="600">v0.2.3</text>
+<text x="65" y="165.5" fill="#CBB4FF" font-size="12.5" font-family="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="600">v0.2.4</text>
 <text x="141" y="165" fill="rgba(247,241,255,0.42)" font-size="12.5" font-family="Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">por bugaram · MIT</text>
 <rect x="490" y="24" width="384" height="172" rx="20" fill="#10091D" fill-opacity="0.86" stroke="#F7F1FF" stroke-opacity="0.16"/>
 <circle cx="512" cy="45" r="4.5" fill="#8A5DE6" fill-opacity="0.92"/>

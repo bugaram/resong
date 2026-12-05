@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="assets/readme/license-badge.svg" alt="Licença MIT" /></a>
-  <a href="https://github.com/bugaram/resong/releases/latest"><img src="assets/readme/version-badge.svg" alt="Versão v0.2.3" /></a>
+  <a href="https://github.com/bugaram/resong/releases/latest"><img src="assets/readme/version-badge.svg" alt="Versão v0.2.4" /></a>
   <a href="#downloads"><img src="assets/readme/platforms-badge.svg" alt="4 plataformas" /></a>
 </p>
 
