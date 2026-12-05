@@ -10,7 +10,7 @@
     "stack": ["Flutter", "Dart", "Riverpod"],
     "topics": ["música", "desktop", "mobile", "local-first"],
     "license": "MIT",
-    "version": "v0.2.2",
+    "version": "v0.2.3",
     "status": "stable",
     "customTheme": {
       "mode": "dark",

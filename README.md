@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="assets/readme/license-badge.svg" alt="Licença MIT" /></a>
-  <a href="https://github.com/bugaram/resong/releases/tag/v0.2.2"><img src="assets/readme/version-badge.svg" alt="Versão v0.2.2" /></a>
+  <a href="https://github.com/bugaram/resong/releases/latest"><img src="assets/readme/version-badge.svg" alt="Versão v0.2.3" /></a>
   <a href="#downloads"><img src="assets/readme/platforms-badge.svg" alt="4 plataformas" /></a>
 </p>
 
@@ -16,12 +16,12 @@
 
 ## Downloads
 
-Abra **Assets** na [release mais recente](https://github.com/bugaram/resong/releases/latest). Os links diretos abaixo são da `v0.2.2`; Linux e iOS estão listados como formatos gerados pelo pipeline, mas não foram anexados a essa release.
+Abra **Assets** na [release mais recente](https://github.com/bugaram/resong/releases/latest) e escolha o pacote da sua plataforma.
 
 | Plataforma | Arquivo | Como instalar |
 | --- | --- | --- |
-| Windows x64 | [`resong-windows-x64.exe`](https://github.com/bugaram/resong/releases/download/v0.2.2/resong-windows-x64.exe) | Abra o instalador. |
-| Android | [`resong-android.apk`](https://github.com/bugaram/resong/releases/download/v0.2.2/resong-android.apk) | Abra o APK no dispositivo. O Android pode pedir permissão para instalar apps dessa fonte. |
+| Windows x64 | `resong-windows-x64.exe` | Abra o instalador. |
+| Android | `resong-android.apk` | Abra o APK no dispositivo. O Android pode pedir permissão para instalar apps dessa fonte. |
 | Linux x64 | `resong-linux-x64.deb` ou `resong-linux-x64.tar.gz` | Use o `.deb` em Debian/Ubuntu ou extraia o `.tar.gz` e siga as instruções do pacote. |
 | iOS | `resong-ios-unsigned.ipa` | IPA sem assinatura; precisa ser assinado para sideload. Não é um download da App Store. |
 
