@@ -1,21 +1,20 @@
 name: Build Linux (.deb + .tar.gz)
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
-    paths:
-      - "app/**"
-      - ".github/workflows/build-linux.yml"
+  workflow_call:
+    inputs:
+      source:
+        required: true
+        type: string
 
 jobs:
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source }}
 
       - name: Install Linux GTK & media_kit build dependencies
         run: |
@@ -36,7 +35,6 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
-          flutter test
 
       - name: Build Linux release bundle
         working-directory: app
@@ -53,7 +51,9 @@ jobs:
 
       - name: Package Debian .deb
         run: |
-          PKG=dist/deb/resong_0.1.0_amd64
+          VERSION="$(sed -nE 's/^version:[[:space:]]*([^[:space:]#]+).*/\1/p' app/pubspec.yaml)"
+          test -n "$VERSION"
+          PKG="dist/deb/resong_${VERSION}_amd64"
           mkdir -p "$PKG/DEBIAN" \
                    "$PKG/opt/resong" \
                    "$PKG/usr/local/bin" \
@@ -67,7 +67,7 @@ jobs:
 
           printf '%s\n' \
             'Package: resong' \
-            'Version: 0.1.0' \
+            "Version: $VERSION" \
             'Section: sound' \
             'Priority: optional' \
             'Architecture: amd64' \
@@ -85,3 +85,4 @@ jobs:
           path: |
             resong-linux-x64.deb
             resong-linux-x64.tar.gz
+          if-no-files-found: error

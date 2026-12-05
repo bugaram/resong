@@ -111,5 +111,5 @@ void main() {
     } finally {
       await LocalEngineServer.instance.stop();
     }
-  }, timeout: const Timeout(Duration(seconds: 240)));
+  }, tags: ['live'], timeout: const Timeout(Duration(seconds: 240)));
 }

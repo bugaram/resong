@@ -1,0 +1,134 @@
+name: Release multiplataforma
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Tag existente, como v0.2.2
+        required: true
+        type: string
+      publish:
+        description: Publicar ou anexar arquivos faltantes após todos os builds
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.release_tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - name: Validate release tag
+        id: tag
+        env:
+          TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.tag.outputs.tag }}
+          persist-credentials: false
+      - name: Verify app version and pin the source commit
+        id: version
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          version="$(sed -nE 's/^version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)(\+[0-9]+)?[[:space:]]*$/\1/p' app/pubspec.yaml)"
+          test "v$version" = "$TAG"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.9'
+          channel: stable
+          cache: true
+      - name: Run tests without live streaming services
+        working-directory: app
+        run: |
+          flutter pub get
+          # Tags antigas, como v0.2.2, antecedem a marcação do probe ao vivo.
+          flutter test --exclude-tags=live --name '^(?!motor serve mídia com e sem Range).*$' --reporter expanded
+
+  android:
+    needs: verify
+    uses: ./.github/workflows/build-android.yml
+    with:
+      source: ${{ needs.verify.outputs.sha }}
+
+  ios:
+    needs: verify
+    uses: ./.github/workflows/build-ios.yml
+    with:
+      source: ${{ needs.verify.outputs.sha }}
+
+  linux:
+    needs: verify
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      source: ${{ needs.verify.outputs.sha }}
+
+  windows:
+    needs: verify
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source: ${{ needs.verify.outputs.sha }}
+
+  publish:
+    if: github.event_name == 'push' || inputs.publish
+    needs: [verify, android, ios, linux, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: resong-*
+          merge-multiple: true
+          path: dist
+      - name: Attach all platform packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.verify.outputs.tag }}
+          SOURCE_SHA: ${{ needs.verify.outputs.sha }}
+        run: |
+          assets=(resong-android.apk resong-ios-unsigned.ipa resong-linux-x64.deb resong-linux-x64.tar.gz resong-windows-x64.exe)
+          for name in "${assets[@]}"; do test -s "dist/$name"; done
+
+          # Do not publish against a tag moved while the runners were building.
+          current_sha="$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)"
+          test "$current_sha" = "$SOURCE_SHA"
+
+          releases="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --slurp)"
+          release="$(jq -c --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | first // null' <<< "$releases")"
+          if [[ "$release" == null ]]; then
+            gh release create "$TAG" --verify-tag --draft --title "resong $TAG" --generate-notes
+            existing='[]'
+            draft=true
+          else
+            existing="$(jq -c '[.assets[].name]' <<< "$release")"
+            draft="$(jq -r .draft <<< "$release")"
+          fi
+
+          missing=()
+          for name in "${assets[@]}"; do
+            if ! jq -e --arg name "$name" 'index($name) != null' <<< "$existing" > /dev/null; then
+              missing+=("dist/$name")
+            fi
+          done
+          if ((${#missing[@]})); then gh release upload "$TAG" "${missing[@]}"; fi
+          for name in "${assets[@]}"; do
+            gh release view "$TAG" --json assets |
+              jq -e --arg name "$name" 'any(.assets[]; .name == $name and .size > 0)' > /dev/null
+          done
+          if [[ "$draft" == true ]]; then gh release edit "$TAG" --draft=false; fi

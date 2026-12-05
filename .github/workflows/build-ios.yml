@@ -1,21 +1,20 @@
 name: Build iOS (.ipa)
 
 on:
-  workflow_dispatch:
-  push:
-    branches:
-      - main
-      - master
-    paths:
-      - "app/**"
-      - ".github/workflows/build-ios.yml"
+  workflow_call:
+    inputs:
+      source:
+        required: true
+        type: string
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source }}
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -29,7 +28,6 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
-          flutter test
 
       - name: Build unsigned iOS app bundle
         working-directory: app
@@ -47,3 +45,4 @@ jobs:
         with:
           name: resong-ios-unsigned-ipa
           path: resong-ios-unsigned.ipa
+          if-no-files-found: error
