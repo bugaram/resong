@@ -98,7 +98,7 @@ O estado da interface é gerenciado pelo Riverpod. O motor em Dart roda no próp
 <details>
 <summary><strong>Identidade visual do README</strong></summary>
 
-Os cards e o terminal vêm do [Readkit](https://github.com/bugaram/readkit), com uma paleta roxa definida em [`assets/readkit.project.json`](assets/readkit.project.json). Para regenerar os SVGs, execute `python tools/generate-readme-art.py` com o Readkit rodando localmente.
+Os cards e o terminal vêm do [Readkit](https://github.com/bugaram/readkit), com uma paleta roxa definida em [`assets/readkit.project.json`](assets/readkit.project.json).
 
 </details>
 
