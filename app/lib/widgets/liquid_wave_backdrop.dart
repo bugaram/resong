@@ -1,4 +1,5 @@
 // language: Dart, file: lib/widgets/liquid_wave_backdrop.dart, target: mobile-first + desktop, runtime: resong app
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -32,12 +33,98 @@ class LiquidWaveBackdrop extends StatefulWidget {
   State<LiquidWaveBackdrop> createState() => _LiquidWaveBackdropState();
 }
 
-class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProviderStateMixin {
+/// The slow ambient motion doesn't need display-refresh cadence. Use a
+/// cancellable clock so the animation schedules no frames between samples.
+class _AmbientWaveClock extends ValueNotifier<double> {
+  _AmbientWaveClock(this.period) : super(0);
+
+  static const interval = Duration(milliseconds: 40);
+  final Duration period;
+  Timer? _timer;
+
+  bool get isRunning => _timer != null;
+
+  void setRunning(bool enabled) {
+    if (!enabled) {
+      _timer?.cancel();
+      _timer = null;
+    } else if (_timer == null) {
+      final start = value;
+      final phasePerTick = interval.inMicroseconds / period.inMicroseconds;
+      _timer = Timer.periodic(interval, (timer) {
+        value = (start + timer.tick * phasePerTick) % 1.0;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    setRunning(false);
+    super.dispose();
+  }
+}
+
+mixin _AmbientWaveState<T extends StatefulWidget> on State<T> {
+  Duration get ambientPeriod;
+  bool get wantsAmbientMotion;
+
+  late final _AmbientWaveClock ambientClock;
+  late final AppLifecycleListener _lifecycle;
+  bool _visibleTab = false;
+  bool _visibleApp = true;
+
+  bool _isVisible(AppLifecycleState? state) =>
+      state == null ||
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
+  @override
+  void initState() {
+    super.initState();
+    ambientClock = _AmbientWaveClock(ambientPeriod);
+    _visibleApp = _isVisible(WidgetsBinding.instance.lifecycleState);
+    _lifecycle = AppLifecycleListener(onStateChange: (state) {
+      _visibleApp = _isVisible(state);
+      _syncAmbient();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visibleTab = TickerMode.valuesOf(context).enabled;
+    _syncAmbient();
+  }
+
+  @override
+  void didUpdateWidget(covariant T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _syncAmbient();
+  }
+
+  void _syncAmbient() =>
+      ambientClock.setRunning(_visibleTab && _visibleApp && wantsAmbientMotion);
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    ambientClock.dispose();
+    super.dispose();
+  }
+}
+
+class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop>
+    with SingleTickerProviderStateMixin, _AmbientWaveState<LiquidWaveBackdrop> {
   late ArtworkPalette _fromPalette;
   late ArtworkPalette _toPalette;
   late final AnimationController _transitionCtrl;
-  late final AnimationController _ambientCtrl;
-  late bool _ambientAnimating;
+  late final Listenable _repaint;
+
+  @override
+  Duration get ambientPeriod => const Duration(seconds: 11);
+
+  @override
+  bool get wantsAmbientMotion => widget.animateAmbient && widget.isPlaying;
 
   @override
   void initState() {
@@ -49,14 +136,7 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
       duration: const Duration(milliseconds: 1350),
       value: 1.0,
     );
-    _ambientCtrl = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 11),
-    );
-    _ambientAnimating = widget.animateAmbient && widget.isPlaying;
-    if (_ambientAnimating) {
-      _ambientCtrl.repeat();
-    }
+    _repaint = Listenable.merge([_transitionCtrl, ambientClock]);
   }
 
   @override
@@ -68,21 +148,11 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
       _toPalette = widget.palette;
       _transitionCtrl.forward(from: 0.0);
     }
-    final shouldAnimate = widget.animateAmbient && widget.isPlaying;
-    if (shouldAnimate != _ambientAnimating) {
-      _ambientAnimating = shouldAnimate;
-      if (shouldAnimate) {
-        _ambientCtrl.repeat();
-      } else {
-        _ambientCtrl.stop();
-      }
-    }
   }
 
   @override
   void dispose() {
     _transitionCtrl.dispose();
-    _ambientCtrl.dispose();
     super.dispose();
   }
 
@@ -94,20 +164,20 @@ class _LiquidWaveBackdropState extends State<LiquidWaveBackdrop> with TickerProv
       children: [
         RepaintBoundary(
           child: AnimatedBuilder(
-            animation: Listenable.merge([_transitionCtrl, _ambientCtrl]),
+            animation: _repaint,
             builder: (context, _) => CustomPaint(
               painter: _LiquidWavePainter(
                 fromPalette: _fromPalette,
                 toPalette: _toPalette,
                 transition: Curves.easeInOutCubic.transform(_transitionCtrl.value),
-                ambient: _ambientCtrl.value,
+                ambient: ambientClock.value,
                 baseBg: colors.bg,
                 isDark: colors.isDark,
                 intense: widget.intense,
                 isPlaying: widget.isPlaying,
               ),
               isComplex: true,
-              willChange: _ambientCtrl.isAnimating || _transitionCtrl.isAnimating,
+              willChange: ambientClock.isRunning || _transitionCtrl.isAnimating,
             ),
           ),
         ),
@@ -352,35 +422,13 @@ class HeroArtworkBlend extends StatefulWidget {
   State<HeroArtworkBlend> createState() => _HeroArtworkBlendState();
 }
 
-class _HeroArtworkBlendState extends State<HeroArtworkBlend> with SingleTickerProviderStateMixin {
-  late final AnimationController _seamCtrl;
+class _HeroArtworkBlendState extends State<HeroArtworkBlend>
+    with _AmbientWaveState<HeroArtworkBlend> {
+  @override
+  Duration get ambientPeriod => const Duration(seconds: 9);
 
   @override
-  void initState() {
-    super.initState();
-    _seamCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 9));
-    if (widget.animateWaves) {
-      _seamCtrl.repeat();
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant HeroArtworkBlend oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.animateWaves != oldWidget.animateWaves) {
-      if (widget.animateWaves) {
-        _seamCtrl.repeat();
-      } else {
-        _seamCtrl.stop();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _seamCtrl.dispose();
-    super.dispose();
-  }
+  bool get wantsAmbientMotion => widget.animateWaves;
 
   @override
   Widget build(BuildContext context) {
@@ -451,14 +499,16 @@ class _HeroArtworkBlendState extends State<HeroArtworkBlend> with SingleTickerPr
               bottom: 0,
               height: widget.height * 0.32,
               child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _seamCtrl,
-                  builder: (context, _) => CustomPaint(
-                    painter: _CoverSeamWavePainter(
-                      blendColor: blendColor,
-                      secondaryColor: widget.palette.highlightFor(isDark),
-                      phase: _seamCtrl.value * math.pi * 2,
-                      amplitudeScale: widget.isPlaying ? 1.0 : 0.45,
+                 child: RepaintBoundary(
+                   child: AnimatedBuilder(
+                     animation: ambientClock,
+                     builder: (context, _) => CustomPaint(
+                       painter: _CoverSeamWavePainter(
+                         blendColor: blendColor,
+                         secondaryColor: widget.palette.highlightFor(isDark),
+                         phase: ambientClock.value * math.pi * 2,
+                         amplitudeScale: widget.isPlaying ? 1.0 : 0.45,
+                       ),
                     ),
                   ),
                 ),

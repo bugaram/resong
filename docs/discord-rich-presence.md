@@ -4,7 +4,7 @@
 
 Em **Configurações → Discord Rich Presence**, ative a integração e mantenha o Discord Desktop aberto no mesmo computador. A opção fica desligada por padrão. O resong usa o Application ID público em uma conexão local (named pipe no Windows, socket Unix no Linux), sem OAuth, Social SDK ou token de bot. No Discord, o compartilhamento de atividade também precisa estar permitido.
 
-O resong envia título, artista e um botão “Baixar resong” enquanto uma faixa toca. Ao pausar, terminar ou desativar, a atividade é limpa. Se o cliente fechar ou não estiver aberto, a reprodução segue normalmente e o resong tenta se reconectar enquanto há uma faixa tocando. A versão web do Discord não oferece este IPC.
+O resong envia título, artista e um botão “Baixar resong” enquanto uma faixa toca. Quando a faixa tem uma capa pública de um CDN conhecido, ela é a imagem grande e a logo do resong fica no ícone pequeno. Se a capa não puder ser compartilhada, a logo vira a imagem principal. Arquivos locais, endereços privados e parâmetros da URL não são compartilhados. Ao pausar, terminar ou desativar, a atividade é limpa. Se o cliente fechar ou não estiver aberto, a reprodução segue normalmente e o resong tenta se reconectar enquanto há uma faixa tocando. A versão web do Discord não oferece este IPC.
 
 ## Android e iOS: vinculação opcional
 
